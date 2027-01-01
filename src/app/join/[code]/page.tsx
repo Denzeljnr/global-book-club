@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { headers } from 'next/headers';
@@ -9,10 +10,13 @@ import { currentUser } from '@/lib/server-user';
 import { AppError } from '@/server/errors';
 import { findInvite } from '@/server/services/clubs';
 
+/** Looked up once per visit, for both the page and its preview text. */
+const invite = cache(findInvite);
+
 export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
   const { code } = await params;
   const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
-  const club = /^[A-Za-z0-9_-]{6,40}$/.test(code) ? await findInvite(code, ip).catch(() => null) : null;
+  const club = /^[A-Za-z0-9_-]{6,40}$/.test(code) ? await invite(code, ip).catch(() => null) : null;
   const title = club ? `Join ${club.name}` : 'Join a club';
   const description = club?.description ?? 'A private book club.';
   // The picture comes from opengraph-image.tsx beside this page.
@@ -25,7 +29,7 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
   const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
   let club;
   try {
-    club = await findInvite(code, ip);
+    club = await invite(code, ip);
   } catch (error) {
     if (!(error instanceof AppError)) throw error;
     return (

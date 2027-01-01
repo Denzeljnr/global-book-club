@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { db, disconnectDb } from '@/server/db';
 import { startCycle } from '@/server/services/cycles';
 import { attachFile, startUpload } from '@/server/services/books';
 import {
-  allowMember, createClub, handOver, joinClub, leaveClub, ownerClubAction, removeMember, setInvite,
+  allowMember, createClub, findInvite, handOver, joinClub, leaveClub, ownerClubAction, removeMember, setInvite,
 } from '@/server/services/clubs';
 import { endRead, ensureClubReads, finishClubUpload, startClubUpload, startRead } from '@/server/services/club-reads';
 import { deleteMessage, listMessages, listTaggable, reportMessage, sendMessage, sendSchema } from '@/server/services/chat';
@@ -32,6 +35,7 @@ import { POST as uploadRoute } from '@/app/api/clubs/[clubId]/uploads/route';
 import { POST as ownerRoute } from '@/app/api/admin/clubs/[clubId]/route';
 import { POST as reviewRoute } from '@/app/api/admin/books/[bookId]/review/route';
 import { GET as openRoute } from '@/app/api/admin/books/[bookId]/open/route';
+import { backup, restore } from '../../scripts/backup-lib';
 import { createBooks, createMember, cookieFor, genreIds, params, request, resetDatabase } from '../helpers';
 import { epub, pdf } from '../fixtures';
 
@@ -238,6 +242,14 @@ describe('applying and joining', () => {
     expect(attempts.at(-1)).toBe(429);
   });
 
+  it('does not use up join attempts when friends on one connection look at the link', async () => {
+    const owner = await admin();
+    const { code } = await openClub(owner, await createMember(), 'Shared');
+    const address = ip();
+    for (let i = 0; i < 40; i++) await findInvite(code, address);
+    await expect(joinClub((await createMember()).id, code, address)).resolves.toBeDefined();
+  });
+
   it('keeps removed members out until the Host allows them, and changes the live channel', async () => {
     const { hostA, memberA, a } = await twoClubs();
     const before = topicFor(a.groupId, (await club(a.id)).realtimeEpoch);
@@ -366,6 +378,34 @@ describe('keeping books safe', () => {
     await expect(attachFile(general!.id, same, 'b.epub')).rejects.toThrow(/removed by the site owner/);
     expect(await db().book.count({ where: { clubId: b.id } })).toBe(1);
     expect(memberB).toBeDefined();
+  });
+
+  it('does not let a dismissed report hide the book again', async () => {
+    const { owner, memberA, hostA, a } = await twoClubs();
+    await reportBook(memberA, a.bookId, 'copied');
+    await reportBook(hostA, a.bookId, 'copied');
+    await dismissBookReports(owner.id, a.bookId);
+    await reportBook(memberA, a.bookId, 'still copied');
+    await reportBook(hostA, a.bookId, 'still copied');
+    expect((await openReader(memberA, a.bookId)).book.id).toBe(a.bookId);
+  });
+
+  it('brings clubs, their uploads and blocked files back from a backup', async () => {
+    const { owner, memberA, a, b } = await twoClubs();
+    await removeBookForViolation(owner.id, b.bookId);
+    const folder = await mkdtemp(path.join(os.tmpdir(), 'gbc-clubs-'));
+    const connection = { connectionString: process.env.DATABASE_URL! };
+    try {
+      await backup(connection, folder);
+      await resetDatabase();
+      await restore(connection, folder);
+      expect(await db().club.count()).toBe(2);
+      expect(await db().clubMember.count()).toBe(4);
+      expect(await db().blockedFile.count()).toBe(1);
+      expect((await openReader(memberA, a.bookId)).book.id).toBe(a.bookId);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
   });
 
   it('refuses PDFs with scripts, programs or files inside', async () => {

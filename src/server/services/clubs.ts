@@ -67,8 +67,9 @@ export async function setInvite(userId: string, clubId: string, on: boolean) {
 
 /** All that a person holding an invite link may learn before joining. */
 export async function findInvite(code: string, ip: string) {
-  // Codes are long and random; this stops anyone trying them in bulk.
-  await rateLimit(`invite:${ip}`, 30, 600);
+  // Codes are long and random; this stops anyone trying them in bulk. Friends opening a link
+  // may share one address, so the limit is generous.
+  await rateLimit(`invite-view:${ip}`, 100, 600);
   return db().club.findFirst({
     where: { inviteCode: code, status: { in: ['active', 'paused'] } },
     select: { id: true, name: true, description: true, colour: true, emblem: true, status: true },

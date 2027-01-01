@@ -21,7 +21,8 @@ export async function reportBook(user: Pick<SessionUser, 'id' | 'role'>, bookId:
   await db().bookReport.upsert({
     where: { bookId_reporterId: { bookId, reporterId: user.id } },
     create: { bookId, reporterId: user.id, reason },
-    update: { reason, status: 'open' },
+    // A report the owner has dismissed stays dismissed, so it cannot be used to hide the book again.
+    update: { reason },
   });
   if ((await db().bookReport.count({ where: { bookId, status: 'open' } })) >= HIDE_AFTER) {
     await db().book.updateMany({ where: { id: bookId, hiddenAt: null }, data: { hiddenAt: new Date() } });
