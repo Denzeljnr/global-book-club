@@ -18,6 +18,13 @@ export default function PrivacyPage() {
         </ul>
         <h2>Who can see it</h2>
         <p>People in your group see your name and your messages. The site admin can see member details and group chats in order to run the club and handle reports.</p>
+        <h2>Password reset links from the admin</h2>
+        <p>
+          The site admin can create a one-time password reset link for a member, for example when someone cannot get back in.
+          Whoever holds the link can set a new password and so sign in to that account, including its private clubs. The admin
+          must give a reason each time, which is kept in an audit log, and you are shown a notice with the date the next time
+          you use the site, until you dismiss it.
+        </p>
         <h2>Private clubs</h2>
         <p>
           A private club’s members, books, chats and files are shown only to that club’s members. The site’s admin screens do not

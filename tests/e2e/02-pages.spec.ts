@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { audit, SHOTS } from './audit';
+import { audit, check, SHOTS } from './audit';
 import { E2E } from './config';
 import { logIn, watchErrors } from './helpers';
 import { pdf } from '../fixtures';
@@ -108,6 +108,34 @@ test('every page works at every width', async ({ browser }) => {
   await newcomer.getByRole('button', { name: 'Create account' }).click();
   await expect(newcomer).toHaveURL(/\/onboarding$/);
   await audit(newcomer, 'onboarding', '/onboarding', problems);
+
+  // A reset link: confirmed with a reason, and the member is told even after using it.
+  await admin.goto('/admin/members');
+  await admin.getByRole('link', { name: /Ada/ }).click();
+  await admin.waitForURL(/members\/.+/);
+  await admin.getByRole('button', { name: 'Create password reset link' }).click();
+  await admin.getByLabel('Reason for the link').fill('Ada asked for help signing in.');
+  await check(admin, 'admin-reset-confirm', problems);
+  await admin.getByRole('button', { name: 'Yes, create the link' }).click();
+  const link = new URL(await admin.getByLabel(/One-time link/).inputValue());
+  const returning = await open();
+  await returning.goto(link.pathname + link.hash);
+  await returning.getByLabel(/password/i).first().fill('ada-password-1');
+  const saved = returning.waitForResponse((r) => r.url().endsWith('/api/auth/reset-password'));
+  await returning.getByRole('button', { name: 'Save new password' }).click();
+  expect((await saved).status()).toBe(200);
+  await logIn(returning, 'ada@example.test', 'ada-password-1');
+  await expect(returning).toHaveURL(/\/dashboard$/);
+  const notice = returning.getByRole('region', { name: 'Account security notice' });
+  await expect(notice).toContainText(/reset link for your account on \d+ \w+ \d{4}/);
+  await check(returning, 'reset-notice', problems);
+  await returning.reload();
+  await expect(notice).toBeVisible();
+  await notice.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(notice).toBeHidden();
+  await returning.reload();
+  await expect(returning.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(notice).toBeHidden();
 
   // Evening mode, following the device: the same checks, including contrast.
   for (const page of [visitor, member, admin]) await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });

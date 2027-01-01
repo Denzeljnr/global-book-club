@@ -188,6 +188,7 @@ model User {
   assignments Assignment[]
   messages    Message[]
   mentions    MessageMention[]
+  resetNotices AdminResetNotice[]
   readStates  GroupReadState[]
   reports     MessageReport[]
   progress    ReadingProgress[]
@@ -540,6 +541,19 @@ model PasswordResetToken {
   @@schema("app")
 }
 
+/// Tells a member that the admin made a reset link for their account, until they dismiss it.
+model AdminResetNotice {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  dismissedAt DateTime?
+
+  @@index([userId])
+
+  @@schema("app")
+}
+
 model AppSetting {
   id              Int      @id @default(1)
   automaticCycles Boolean  @default(true)
@@ -558,6 +572,7 @@ model AuditLog {
   admin     User?    @relation(fields: [adminId], references: [id], onDelete: SetNull)
   action    String
   target    String
+  reason    String?
   createdAt DateTime @default(now())
 
   @@index([createdAt])

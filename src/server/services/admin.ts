@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { db } from '../db';
 import { badRequest, forbidden, notFound } from '../errors';
 import { audit } from './audit';
@@ -77,13 +78,21 @@ export async function setSuspended(adminId: string, userId: string, suspended: b
   await audit(adminId, suspended ? 'member.suspend' : 'member.restore', userId);
 }
 
-export async function adminResetLink(adminId: string, userId: string) {
+export const resetLinkSchema = z.object({
+  reason: z.string().trim().min(3, 'Give a reason of at least 3 characters.').max(500),
+  confirm: z.literal(true, { message: 'Confirm that you want to create the link.' }),
+});
+
+/** The link lets its holder into the account, so each one needs a reason and the member is told. */
+export async function adminResetLink(adminId: string, userId: string, reason: string) {
   const user = await db().user.findUnique({ where: { id: userId }, select: { role: true } });
   if (!user) throw notFound('That member');
   if (user.role === 'admin') throw badRequest('Change the admin password from the Profile page.');
-  const link = await createResetLink(userId);
-  await audit(adminId, 'member.reset_link', userId);
-  return link;
+  // Recorded together with the link, so there is never one without the other.
+  return createResetLink(userId, async (tx) => {
+    await audit(adminId, 'member.reset_link', userId, tx, reason);
+    await tx.adminResetNotice.create({ data: { userId } });
+  });
 }
 
 export function listGroups() {

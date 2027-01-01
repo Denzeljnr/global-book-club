@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { db, isUniqueViolation } from '../db';
+import { db, isUniqueViolation, type Tx } from '../db';
 import { env } from '../env';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../errors';
 import { fakeVerify, hashPassword, verifyPassword } from '../auth/password';
@@ -82,15 +82,16 @@ export async function deleteAccount(userId: string, password: string) {
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
-export async function createResetLink(userId: string): Promise<string> {
+export async function createResetLink(userId: string, alongside?: (tx: Tx) => Promise<unknown>): Promise<string> {
   const token = randomBytes(32).toString('base64url');
   const now = new Date();
-  await db().$transaction([
-    db().passwordResetToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: now } }),
-    db().passwordResetToken.create({
+  await db().$transaction(async (tx) => {
+    await tx.passwordResetToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: now } });
+    await tx.passwordResetToken.create({
       data: { userId, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + 60 * 60 * 1000) },
-    }),
-  ]);
+    });
+    await alongside?.(tx);
+  });
   // The token travels in the fragment, so it is never written to server access logs.
   return `${new URL(env().APP_URL).origin}/reset-password#${token}`;
 }

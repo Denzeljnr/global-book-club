@@ -9,6 +9,8 @@ import { POST as loginRoute } from '@/app/api/auth/login/route';
 import { PUT as passwordRoute } from '@/app/api/account/password/route';
 import { PATCH as nameRoute } from '@/app/api/account/route';
 import { PATCH as settingsRoute } from '@/app/api/admin/settings/route';
+import { dismissResetNotice, resetNotices } from '@/server/services/notices';
+import { POST as resetLinkRoute } from '@/app/api/admin/members/[userId]/reset-link/route';
 import { createMember, cookieFor, request, resetDatabase } from '../helpers';
 
 const ADMIN = { email: 'librarian@example.test', name: 'Librarian', password: 'initial-password-1' };
@@ -181,8 +183,40 @@ describe('password reset', () => {
   it('lets the admin create a link for a member but not for the admin', async () => {
     const admin = await createMember({ role: 'admin' });
     const member = await createMember();
-    expect(await adminResetLink(admin.id, member.id)).toContain('/reset-password#');
-    await expect(adminResetLink(admin.id, admin.id)).rejects.toThrow();
+    expect(await adminResetLink(admin.id, member.id, 'Locked out')).toContain('/reset-password#');
+    await expect(adminResetLink(admin.id, admin.id, 'Locked out')).rejects.toThrow();
+    expect(await db().adminResetNotice.count()).toBe(1);
+  });
+
+  it('needs a reason and a confirmation, and records the reason', async () => {
+    const admin = await createMember({ role: 'admin' });
+    const member = await createMember();
+    const cookie = await cookieFor(admin);
+    const call = async (body: unknown) =>
+      resetLinkRoute(request('POST', '/x', { cookie, body }), { params: Promise.resolve({ userId: member.id }) });
+    expect((await call({ confirm: true })).status).toBe(400);
+    expect((await call({ confirm: true, reason: '  ' })).status).toBe(400);
+    expect((await call({ reason: 'Asked by phone' })).status).toBe(400);
+    expect(await db().passwordResetToken.count()).toBe(0);
+    expect(await db().adminResetNotice.count()).toBe(0);
+    expect((await call({ confirm: true, reason: 'Asked by phone' })).status).toBe(200);
+    expect(await db().auditLog.findFirstOrThrow({ where: { action: 'member.reset_link' } })).toMatchObject({
+      adminId: admin.id, target: member.id, reason: 'Asked by phone',
+    });
+  });
+
+  it('keeps telling the member after the link is used, until they dismiss it themselves', async () => {
+    const admin = await createMember({ role: 'admin' });
+    const member = await createMember();
+    const other = await createMember();
+    const link = await adminResetLink(admin.id, member.id, 'Locked out');
+    await resetPassword(link.split('#')[1]!, 'new-password-1');
+    const [notice] = await resetNotices(member.id);
+    expect(notice!.createdAt).toBeInstanceOf(Date);
+    expect(await resetNotices(other.id)).toEqual([]);
+    await expect(dismissResetNotice(other.id, notice!.id)).rejects.toThrow(/could not be found/);
+    await dismissResetNotice(member.id, notice!.id);
+    expect(await resetNotices(member.id)).toEqual([]);
   });
 });
 
