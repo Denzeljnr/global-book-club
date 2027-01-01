@@ -354,11 +354,12 @@ describe('keeping books safe', () => {
     await expect(openForModeration(owner.id, a.bookId)).resolves.toMatchObject({ contentType: 'application/epub+zip' });
     expect(await db().auditLog.count({ where: { action: 'book.moderate_open', target: a.bookId } })).toBe(1);
     await reportBook(memberA, a.bookId, 'copied');
+    // The very same bytes, not a file built the same way (zip files carry the time).
+    const same = Buffer.from((await db().bookFile.findUniqueOrThrow({ where: { bookId: a.bookId } })).bytes!);
     await removeBookForViolation(owner.id, a.bookId);
     await expect(openReader(memberA, a.bookId)).rejects.toThrow(/could not be found/);
     expect((await club(a.id)).strikeAt).not.toBeNull();
 
-    const same = await book('Alpha');
     await expect(upload(hostB, b.id, 'Again', same)).rejects.toThrow(/removed by the site owner/);
     const [general] = await createBooks('poetry', 1);
     await db().book.update({ where: { id: general!.id }, data: { rightsBasis: 'own_work' } });
