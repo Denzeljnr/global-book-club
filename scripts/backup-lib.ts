@@ -130,8 +130,11 @@ export async function restore(config: ClientConfig, directory: string): Promise<
       let count = 0;
       const insert = async () => {
         if (!batch.length) return;
+        // Only the columns the backup has, so that columns added since then take their defaults.
+        const columns = Object.keys(JSON.parse(batch[0]!) as object).map((c) => client.escapeIdentifier(c)).join(', ');
         await client.query(
-          `INSERT INTO ${table(client, name)} SELECT * FROM jsonb_populate_recordset(NULL::${table(client, name)}, $1::jsonb)`,
+          `INSERT INTO ${table(client, name)} (${columns})
+           SELECT ${columns} FROM jsonb_populate_recordset(NULL::${table(client, name)}, $1::jsonb)`,
           [`[${batch.join(',')}]`],
         );
         count += batch.length;

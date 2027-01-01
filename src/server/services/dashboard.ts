@@ -2,7 +2,7 @@ import { db } from '../db';
 import { ensureCycleIsCurrent } from './cycles';
 import { ensureAssigned, getPreferences } from './onboarding';
 import { availability } from './reading';
-import { unreadCount } from './chat';
+import { unreadCount, wasMentioned } from './chat';
 import { logError } from '../log';
 
 const bookCard = {
@@ -48,16 +48,20 @@ export async function getDashboard(userId: string) {
           book: { ...active.book, ...availability(active.book) },
           percent: percent.get(active.book.id) ?? 0,
           unread: await unreadCount(userId, active.groupId),
+          mentioned: await wasMentioned(userId, active.groupId),
         }
       : null,
-    history: assignments
-      .filter((a) => a.cycle.status === 'archived')
-      .map((a) => ({
-        cycleLabel: a.cycle.label,
-        groupId: a.groupId,
-        book: { ...a.book, ...availability(a.book) },
-        stars: stars.get(a.book.id) ?? null,
-      })),
+    history: await Promise.all(
+      assignments
+        .filter((a) => a.cycle.status === 'archived')
+        .map(async (a) => ({
+          cycleLabel: a.cycle.label,
+          groupId: a.groupId,
+          book: { ...a.book, ...availability(a.book) },
+          stars: stars.get(a.book.id) ?? null,
+          mentioned: await wasMentioned(userId, a.groupId),
+        })),
+    ),
   };
 }
 
@@ -80,6 +84,7 @@ export async function listDiscussions(userId: string) {
       cycleLabel: row.cycle.label,
       book: row.book,
       unread: row.group.archivedAt ? 0 : await unreadCount(userId, row.groupId),
+      mentioned: await wasMentioned(userId, row.groupId),
     })),
   );
 }

@@ -57,7 +57,7 @@ export default async function DashboardPage() {
                 <label htmlFor="progress" className="hint">
                   {current.percent ? `${current.percent}% read` : 'Not started yet'}
                 </label>
-                <progress id="progress" max={100} value={current.percent} className="block h-2 w-full accent-forest" />
+                <progress id="progress" max={100} value={current.percent} className="progress" />
               </div>
             ) : null}
             <div className="flex flex-wrap gap-3">
@@ -65,6 +65,7 @@ export default async function DashboardPage() {
               <Link href={`/discussion/${current.groupId}`} className="btn btn-quiet">
                 Join discussion
                 {current.unread ? <span className="rounded-full bg-walnut px-2 text-white">{current.unread} unread</span> : null}
+                {current.mentioned ? <span className="mentioned">mentioned you</span> : null}
               </Link>
             </div>
             <p className="hint">
@@ -102,6 +103,7 @@ export default async function DashboardPage() {
                     {entry.book.canRead ? <Link href={`/read/${entry.book.id}`} className="linkish">Read again</Link> : null}
                     {entry.book.canDownload ? <a href={`/api/books/${entry.book.id}/file`} className="linkish" download>Download</a> : null}
                     <Link href={`/discussion/${entry.groupId}`} className="linkish">Past discussion</Link>
+                    {entry.mentioned ? <span className="mentioned">mentioned you</span> : null}
                   </div>
                 </div>
               </li>

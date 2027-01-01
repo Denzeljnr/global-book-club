@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { E2E } from './config';
 import { logIn, newPerson, signUp } from './helpers';
+import { check } from './audit';
 
 test('a whole month in the club', async ({ browser }) => {
   const errors: string[] = [];
@@ -64,6 +65,75 @@ test('a whole month in the club', async ({ browser }) => {
     await expect(ada.page.getByRole('log')).not.toContainText('The butler did it');
     await spoiler.click();
     await expect(ada.page.getByRole('log')).toContainText('The butler did it');
+  });
+
+  await test.step('replies, tags and the message menu', async () => {
+    const log = (page: typeof ada.page) => page.getByRole('log');
+    const original = log(ada.page).getByRole('listitem').filter({ hasText: 'Hello Ben, have you started?' }).first();
+    // The menu works from the keyboard and closes with Escape.
+    const actions = ben.page.getByRole('button', { name: 'Actions for message from Ada' }).first();
+    await actions.press('Enter');
+    await expect(ben.page.getByRole('button', { name: 'Reply', exact: true })).toBeFocused();
+    await ben.page.keyboard.press('Escape');
+    await expect(actions).toBeFocused();
+    await expect(ben.page.getByRole('button', { name: 'Reply', exact: true })).toHaveCount(0);
+
+    await actions.click();
+    await ben.page.getByRole('button', { name: 'Reply', exact: true }).click();
+    await expect(ben.page.getByText('Replying to Ada')).toBeVisible();
+    await ben.page.getByRole('button', { name: 'Cancel reply' }).click();
+    await expect(ben.page.getByText('Replying to Ada')).toHaveCount(0);
+
+    // Swiping a message to the right replies to it.
+    const bubble = log(ben.page).locator('.bubble').filter({ hasText: 'Hello Ben' });
+    const at = (x: number) => ({ pointerType: 'touch', pointerId: 7, clientX: x, clientY: 100, bubbles: true });
+    await bubble.dispatchEvent('pointerdown', at(20));
+    await bubble.dispatchEvent('pointermove', at(110));
+    await bubble.dispatchEvent('pointerup', at(110));
+    await expect(ben.page.getByText('Replying to Ada')).toBeVisible();
+
+    // Typing @ lists the group, and the keyboard picks from it.
+    const box = ben.page.getByLabel('Message', { exact: true });
+    await box.pressSequentially('Yes, @A');
+    await expect(ben.page.getByRole('option', { name: 'Ada' })).toBeVisible();
+    await expect(ben.page.getByRole('option')).toHaveCount(1);
+    await ben.page.setViewportSize({ width: 360, height: 800 });
+    const problems: string[] = [];
+    await check(ben.page, 'chat-reply-and-tag', problems, { fullPage: false });
+    await ben.page.setViewportSize({ width: 1280, height: 720 });
+    await box.press('Enter');
+    await expect(box).toHaveValue('Yes, @Ada ');
+    await box.pressSequentially('I have');
+    await box.press('Enter');
+
+    const reply = log(ada.page).getByRole('listitem').filter({ hasText: 'I have' });
+    await expect(reply.locator('mark')).toHaveText('@Ada');
+    const quote = reply.getByRole('button', { name: /Replying to: Hello Ben/ });
+    await expect(quote).toContainText('Ada');
+    await quote.click();
+    await expect(original).toHaveClass(/bubble-found/);
+    await expect(original).toBeFocused();
+
+    await ada.page.goto('/profile');
+    await ben.page.getByLabel('Message', { exact: true }).pressSequentially('@Ada');
+    await ben.page.getByRole('option', { name: 'Ada' }).click();
+    await box.press('Enter');
+    await expect(log(ben.page)).toContainText('@Ada');
+    await ada.page.goto('/dashboard');
+    await expect(ada.page.getByText('mentioned you')).toBeVisible();
+    await check(ada.page, 'dashboard-mentioned', problems);
+    await ada.page.setViewportSize({ width: 1280, height: 720 });
+    await ada.page.goto(groupUrl);
+    await expect(ada.page.getByTestId('connection')).toHaveText('Connected');
+    await ada.page.getByRole('button', { name: 'Actions for message from Ben' }).last().click();
+    await check(ada.page, 'chat-menu', problems, { fullPage: false });
+    await ada.page.keyboard.press('Escape');
+    await ada.page.setViewportSize({ width: 1280, height: 720 });
+    await ada.page.goto('/dashboard');
+    await expect(ada.page.getByText('mentioned you')).toHaveCount(0);
+    await ada.page.goto(groupUrl);
+    await expect(ada.page.getByTestId('connection')).toHaveText('Connected');
+    expect(problems).toEqual([]);
   });
 
   await test.step('a dropped connection catches up by itself', async () => {

@@ -16,22 +16,47 @@ export const sendSchema = z.object({
   content: z.string().trim().min(1, 'Write a message first.').max(2000, 'Messages can be up to 2,000 characters.'),
   isSpoiler: z.boolean().default(false),
   clientId: z.uuid(),
+  replyToId: z.uuid().optional(),
+  mentions: z.array(z.uuid()).max(20).optional(),
 });
+
+const QUOTE_LENGTH = 120;
 
 const fields = {
   id: true, content: true, isSpoiler: true, clientId: true, createdAt: true, updatedAt: true, deletedAt: true,
   user: { select: { id: true, name: true } },
+  mentions: { select: { userId: true, label: true } },
+  replyTo: { select: { id: true, content: true, isSpoiler: true, deletedAt: true, user: { select: { name: true } } } },
 } as const;
 
 type Row = {
   id: string; content: string; isSpoiler: boolean; clientId: string; createdAt: Date; updatedAt: Date;
   deletedAt: Date | null; user: { id: string; name: string } | null;
+  mentions: { userId: string; label: string }[];
+  replyTo: { id: string; content: string; isSpoiler: boolean; deletedAt: Date | null; user: { name: string } | null } | null;
 };
+
+export type ReplyDto = { id: string; author: string | null; quote: string; deleted: boolean; isSpoiler: boolean };
 
 export type MessageDto = {
   id: string; clientId: string; content: string; isSpoiler: boolean; createdAt: string; updatedAt: string;
   deleted: boolean; author: { name: string } | null; mine: boolean;
+  replyTo: ReplyDto | null; mentions: { userId: string; label: string }[]; mentionsMe: boolean;
 };
+
+/** What a reply shows of the original. Nothing of a deleted or spoiler message is repeated. */
+function replyDto(original: Row['replyTo']): ReplyDto | null {
+  if (!original) return null;
+  const deleted = original.deletedAt !== null;
+  const text = original.content.replace(/\s+/g, ' ');
+  return {
+    id: original.id,
+    author: original.user?.name ?? null,
+    quote: deleted || original.isSpoiler ? '' : text.length > QUOTE_LENGTH ? `${text.slice(0, QUOTE_LENGTH)}…` : text,
+    deleted,
+    isSpoiler: original.isSpoiler,
+  };
+}
 
 const toDto = (viewer: Viewer) => (m: Row): MessageDto => ({
   id: m.id,
@@ -43,6 +68,9 @@ const toDto = (viewer: Viewer) => (m: Row): MessageDto => ({
   deleted: m.deletedAt !== null,
   author: m.user ? { name: m.user.name } : null,
   mine: m.user?.id === viewer.id,
+  replyTo: m.deletedAt ? null : replyDto(m.replyTo),
+  mentions: m.deletedAt ? [] : m.mentions,
+  mentionsMe: !m.deletedAt && m.mentions.some((t) => t.userId === viewer.id),
 });
 
 /**
@@ -99,6 +127,15 @@ export async function sendMessage(viewer: Viewer, groupId: string, input: z.infe
     return toDto(viewer)(duplicate);
   }
   await rateLimit(`message:${viewer.id}`, SEND_LIMIT.count, SEND_LIMIT.seconds);
+  const { mentions = [], replyToId, ...message } = input;
+  if (replyToId && !(await db().message.findFirst({ where: { id: replyToId, groupId }, select: { id: true } }))) {
+    throw badRequest('The message you are replying to is not in this discussion.');
+  }
+  // Only members of this group can be tagged, and only where their name really appears.
+  const tagged = mentions.length
+    ? (await groupMembers(groupId, { id: { in: mentions, not: viewer.id } })).filter((m) => message.content.includes(`@${m.name}`))
+    : [];
+
   let row: Row;
   try {
     row = await db().$transaction(async (tx) => {
@@ -106,7 +143,16 @@ export async function sendMessage(viewer: Viewer, groupId: string, input: z.infe
       const [open] = await tx.$queryRaw<{ open: boolean }[]>`
         SELECT "archivedAt" IS NULL AS open FROM app."Group" WHERE "id" = ${groupId} FOR SHARE`;
       if (!open?.open) throw archivedError();
-      return tx.message.create({ data: { groupId, userId: viewer.id, ...input }, select: fields });
+      return tx.message.create({
+        data: {
+          groupId,
+          userId: viewer.id,
+          replyToId,
+          ...message,
+          mentions: { create: tagged.map((m) => ({ userId: m.id, label: m.name })) },
+        },
+        select: fields,
+      });
     });
   } catch (error) {
     const raced = isUniqueViolation(error) ? await existing() : null;
@@ -115,6 +161,19 @@ export async function sendMessage(viewer: Viewer, groupId: string, input: z.infe
   }
   await realtime().publish(groupId, { type: 'message.created', id: row.id });
   return toDto(viewer)(row);
+}
+
+const groupMembers = (groupId: string, where: { id?: { in?: string[]; not?: string } } = {}) =>
+  db().user.findMany({
+    where: { assignments: { some: { groupId } }, suspendedAt: null, ...where },
+    orderBy: { name: 'asc' },
+    select: { id: true, name: true },
+  });
+
+/** The people in this group that the viewer can tag. */
+export async function listTaggable(viewer: Viewer, groupId: string) {
+  await requireGroup(viewer, groupId);
+  return groupMembers(groupId, { id: { not: viewer.id } });
 }
 
 async function findMessage(viewer: Viewer, messageId: string) {
@@ -135,6 +194,8 @@ export async function deleteMessage(viewer: Viewer, messageId: string) {
   await db().$transaction(async (tx) => {
     await tx.message.update({ where: { id: messageId }, data: { deletedAt: new Date(), content: '' } });
     await tx.messageReport.updateMany({ where: { messageId, status: 'open' }, data: { status: 'removed' } });
+    // Replies show the original, so readers catching up must fetch them again too.
+    await tx.message.updateMany({ where: { replyToId: messageId }, data: { updatedAt: new Date() } });
     if (!own) await audit(viewer.id, 'message.delete', messageId, tx);
   });
   await realtime().publish(message.groupId, { type: 'message.deleted', id: messageId });
@@ -172,4 +233,17 @@ export async function unreadCount(userId: string, groupId: string): Promise<numb
       ...(state ? { createdAt: { gt: state.lastReadAt } } : {}),
     },
   });
+}
+
+/** Whether someone has tagged this member since they last opened the chat. */
+export async function wasMentioned(userId: string, groupId: string): Promise<boolean> {
+  const state = await db().groupReadState.findUnique({ where: { userId_groupId: { userId, groupId } } });
+  const found = await db().messageMention.findFirst({
+    where: {
+      userId,
+      message: { groupId, deletedAt: null, ...(state ? { createdAt: { gt: state.lastReadAt } } : {}) },
+    },
+    select: { userId: true },
+  });
+  return found !== null;
 }

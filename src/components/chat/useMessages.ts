@@ -4,7 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import type { MessageDto } from '@/server/services/chat';
 
-export type Pending = { clientId: string; content: string; isSpoiler: boolean; failed: boolean; error?: string };
+export type Draft = {
+  content: string;
+  isSpoiler: boolean;
+  replyTo?: { id: string; author: string | null; quote: string };
+  mentions?: string[];
+};
+export type Pending = Draft & { clientId: string; failed: boolean; error?: string };
 export type Connection = 'connecting' | 'live' | 'offline';
 
 /** How often an open, visible chat checks for messages in case a live signal was lost. */
@@ -25,6 +31,10 @@ export function useMessages(groupId: string) {
   const [error, setError] = useState('');
   const [connection, setConnection] = useState<Connection>('connecting');
   const since = useRef('');
+  const latest = useRef({ messages, hasOlder });
+  useEffect(() => {
+    latest.current = { messages, hasOlder };
+  }, [messages, hasOlder]);
   const base = `/api/groups/${groupId}`;
 
   const merge = useCallback((incoming: MessageDto[]) => {
@@ -179,10 +189,10 @@ export function useMessages(groupId: string) {
     async (message: Pending) => {
       setPending((list) => [...list.filter((p) => p.clientId !== message.clientId), { ...message, failed: false }]);
       try {
-        const { content, isSpoiler, clientId } = message;
+        const { content, isSpoiler, clientId, replyTo, mentions } = message;
         const result = await api<{ message: MessageDto }>(`${base}/messages`, {
           method: 'POST',
-          body: { content, isSpoiler, clientId },
+          body: { content, isSpoiler, clientId, replyToId: replyTo?.id, mentions },
         });
         // The catch-up point is only advanced by fetches, so nothing sent meanwhile is skipped.
         const before = since.current;
@@ -198,9 +208,33 @@ export function useMessages(groupId: string) {
     [base, merge, sync],
   );
 
-  const send = (content: string, isSpoiler: boolean) =>
-    deliver({ clientId: crypto.randomUUID(), content, isSpoiler, failed: false });
+  const send = (draft: Draft) => deliver({ ...draft, clientId: crypto.randomUUID(), failed: false });
+
+  /** Loads earlier pages until the message is there. False if it cannot be found. */
+  const reveal = useCallback(
+    async (id: string) => {
+      const { messages: held, hasOlder: more } = latest.current;
+      if (held.has(id)) return true;
+      let first = [...held.values()].sort(byTime)[0];
+      let older = more;
+      const found: MessageDto[] = [];
+      // Bounded, so a vanished message cannot walk the history for ever.
+      for (let page = 0; older && first && page < 100; page++) {
+        const result = await api<Page>(`${base}/messages?before=${first.id}`);
+        found.push(...result.messages);
+        older = result.hasMore;
+        first = result.messages[0];
+        if (result.messages.some((m) => m.id === id)) break;
+      }
+      const before = since.current;
+      merge(found);
+      since.current = before;
+      setHasOlder(older);
+      return found.some((m) => m.id === id);
+    },
+    [base, merge],
+  );
   const discard = (clientId: string) => setPending((list) => list.filter((p) => p.clientId !== clientId));
 
-  return { messages: ordered, pending, hasOlder, archived, loading, error, connection, loadOlder, loadLatest, send, deliver, discard, sync };
+  return { messages: ordered, pending, hasOlder, archived, loading, error, connection, loadOlder, loadLatest, send, deliver, discard, sync, reveal };
 }

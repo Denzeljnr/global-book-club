@@ -78,6 +78,7 @@ model User {
   preference  Preference?
   assignments Assignment[]
   messages    Message[]
+  mentions    MessageMention[]
   readStates  GroupReadState[]
   reports     MessageReport[]
   progress    ReadingProgress[]
@@ -282,12 +283,31 @@ model Message {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  reports MessageReport[]
+  reports  MessageReport[]
+  mentions MessageMention[]
+
+  replyToId String?
+  replyTo   Message?  @relation("Replies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies   Message[] @relation("Replies")
 
   @@unique([userId, clientId])
+  @@index([replyToId])
   @@index([groupId, createdAt, id])
   @@index([groupId, updatedAt])
 
+  @@schema("app")
+}
+
+/// A member tagged in a message. The label is the name as written at the time.
+model MessageMention {
+  messageId String
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label     String
+
+  @@id([messageId, userId])
+  @@index([userId])
   @@schema("app")
 }
 
