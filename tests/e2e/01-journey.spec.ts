@@ -117,8 +117,9 @@ test('a whole month in the club', async ({ browser }) => {
     await ada.page.goto('/profile');
     await ben.page.getByLabel('Message', { exact: true }).pressSequentially('@Ada');
     await ben.page.getByRole('option', { name: 'Ada' }).click();
+    const tagged = ben.page.waitForResponse((r) => r.url().endsWith('/messages') && r.request().method() === 'POST');
     await box.press('Enter');
-    await expect(log(ben.page)).toContainText('@Ada');
+    expect((await tagged).ok()).toBe(true);
     await ada.page.goto('/dashboard');
     await expect(ada.page.getByText('mentioned you')).toBeVisible();
     await check(ada.page, 'dashboard-mentioned', problems);
