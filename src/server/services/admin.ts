@@ -1,0 +1,130 @@
+import { db } from '../db';
+import { badRequest, forbidden, notFound } from '../errors';
+import { audit } from './audit';
+import { createResetLink } from './accounts';
+import { getSettings } from './cycles';
+
+export const LOW_GENRE_THRESHOLD = 3;
+
+export async function overview() {
+  const [members, activeGroups, cycle, openReports, genres, settings] = await Promise.all([
+    db().user.count({ where: { role: 'member' } }),
+    db().group.count({ where: { archivedAt: null } }),
+    db().cycle.findFirst({ where: { status: 'active' }, select: { id: true, label: true, endsAt: true, startsAt: true } }),
+    db().messageReport.count({ where: { status: 'open' } }),
+    db().genre.findMany({
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true, _count: { select: { books: { where: { isActive: true } } } } },
+    }),
+    getSettings(),
+  ]);
+  return {
+    members,
+    activeGroups,
+    cycle,
+    openReports,
+    settings,
+    genres: genres.map((g) => ({ id: g.id, name: g.name, books: g._count.books, low: g._count.books < LOW_GENRE_THRESHOLD })),
+  };
+}
+
+export function searchMembers(query: string) {
+  return db().user.findMany({
+    where: query
+      ? { OR: [{ name: { contains: query, mode: 'insensitive' } }, { email: { contains: query.toLowerCase() } }] }
+      : {},
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+    select: { id: true, name: true, email: true, role: true, suspendedAt: true, createdAt: true },
+  });
+}
+
+export async function getMember(userId: string) {
+  const member = await db().user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true, name: true, email: true, role: true, suspendedAt: true, createdAt: true,
+      preference: { select: { readingFrequency: true, format: true, favourites: true, genres: { select: { name: true } } } },
+      assignments: {
+        orderBy: { createdAt: 'desc' },
+        select: { groupId: true, cycle: { select: { label: true } }, book: { select: { title: true } } },
+      },
+    },
+  });
+  if (!member) throw notFound('That member');
+  return member;
+}
+
+export async function setSuspended(adminId: string, userId: string, suspended: boolean) {
+  const user = await db().user.findUnique({ where: { id: userId }, select: { role: true } });
+  if (!user) throw notFound('That member');
+  if (user.role === 'admin') throw forbidden('The admin account cannot be suspended.');
+  // A new token version means old sessions stay signed out after the account is restored.
+  await db().user.update({
+    where: { id: userId },
+    data: suspended ? { suspendedAt: new Date(), tokenVersion: { increment: 1 } } : { suspendedAt: null },
+  });
+  await audit(adminId, suspended ? 'member.suspend' : 'member.restore', userId);
+}
+
+export async function adminResetLink(adminId: string, userId: string) {
+  const user = await db().user.findUnique({ where: { id: userId }, select: { role: true } });
+  if (!user) throw notFound('That member');
+  if (user.role === 'admin') throw badRequest('Change the admin password from the Profile page.');
+  const link = await createResetLink(userId);
+  await audit(adminId, 'member.reset_link', userId);
+  return link;
+}
+
+export function listGroups() {
+  return db().group.findMany({
+    orderBy: [{ archivedAt: { sort: 'desc', nulls: 'first' } }, { createdAt: 'desc' }],
+    take: 200,
+    select: {
+      id: true, name: true, archivedAt: true,
+      cycle: { select: { label: true } },
+      _count: { select: { assignments: true, messages: true } },
+    },
+  });
+}
+
+export function groupMembers(groupId: string) {
+  return db().user.findMany({
+    where: { assignments: { some: { groupId } } },
+    orderBy: { name: 'asc' },
+    select: { id: true, name: true },
+  });
+}
+
+export function listReports() {
+  return db().messageReport.findMany({
+    where: { status: 'open' },
+    orderBy: { createdAt: 'asc' },
+    select: {
+      id: true, reason: true, createdAt: true,
+      reporter: { select: { name: true } },
+      message: {
+        select: {
+          id: true, content: true, groupId: true,
+          user: { select: { name: true } },
+          group: { select: { name: true } },
+        },
+      },
+    },
+  });
+}
+
+export async function dismissReport(adminId: string, reportId: string) {
+  const result = await db().messageReport.updateMany({
+    where: { id: reportId, status: 'open' },
+    data: { status: 'dismissed' },
+  });
+  if (!result.count) throw notFound('That report');
+  await audit(adminId, 'report.dismiss', reportId);
+}
+
+export async function updateSettings(adminId: string, values: { automaticCycles?: boolean; maxGroupSize?: number }) {
+  await getSettings();
+  await db().appSetting.update({ where: { id: 1 }, data: values });
+  await audit(adminId, 'settings.update', JSON.stringify(values));
+}

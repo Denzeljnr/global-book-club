@@ -1,0 +1,82 @@
+import { db } from '../db';
+import { forbidden, notFound } from '../errors';
+import { storage } from '../adapters/storage';
+import type { SessionUser } from '../auth/session';
+import { requireBookAccess } from './access';
+
+type Viewer = Pick<SessionUser, 'id' | 'role'>;
+
+const MIME = { epub: 'application/epub+zip', pdf: 'application/pdf', txt: 'text/plain; charset=utf-8' };
+
+export function availability(book: {
+  readInApp: boolean;
+  allowDownload: boolean;
+  rightsBasis: string;
+  file: { fileType: 'epub' | 'pdf' | 'txt' } | null;
+}) {
+  const shareable = book.file !== null && book.rightsBasis !== 'no_file';
+  return { canRead: shareable && book.readInApp, canDownload: shareable && book.allowDownload };
+}
+
+async function loadBook(user: Viewer, bookId: string) {
+  await requireBookAccess(user, bookId);
+  const book = await db().book.findUnique({
+    where: { id: bookId },
+    select: {
+      id: true, title: true, author: true, readInApp: true, allowDownload: true, rightsBasis: true, externalUrl: true,
+      file: { select: { fileType: true, filename: true, size: true } },
+    },
+  });
+  if (!book) throw notFound('That book');
+  return book;
+}
+
+export async function openReader(user: Viewer, bookId: string) {
+  const book = await loadBook(user, bookId);
+  if (!availability(book).canRead) throw forbidden('This book cannot be read in the app.');
+  const [chapters, progress] = await Promise.all([
+    db().bookChapter.findMany({ where: { bookId }, orderBy: { order: 'asc' }, select: { order: true, title: true } }),
+    db().readingProgress.findUnique({
+      where: { userId_bookId: { userId: user.id, bookId } },
+      select: { position: true, percent: true },
+    }),
+  ]);
+  return { book, fileType: book.file!.fileType, chapters, progress };
+}
+
+export async function getChapter(user: Viewer, bookId: string, order: number) {
+  const book = await loadBook(user, bookId);
+  if (!availability(book).canRead) throw forbidden('This book cannot be read in the app.');
+  const chapter = await db().bookChapter.findUnique({
+    where: { bookId_order: { bookId, order } },
+    select: { order: true, title: true, html: true },
+  });
+  if (!chapter) throw notFound('That chapter');
+  return chapter;
+}
+
+export function safeFilename(title: string, extension: string): string {
+  const base = title.normalize('NFKD').replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '-').slice(0, 80);
+  return `${base || 'book'}.${extension}`;
+}
+
+/** The original bytes, for downloading or for the PDF reader. */
+export async function getBookFile(user: Viewer, bookId: string, purpose: 'download' | 'view') {
+  const book = await loadBook(user, bookId);
+  const allowed = availability(book);
+  if (purpose === 'download' ? !allowed.canDownload : !allowed.canRead || book.file?.fileType !== 'pdf') {
+    throw forbidden(purpose === 'download' ? 'This book cannot be downloaded.' : 'This book cannot be read in the app.');
+  }
+  const file = await storage.get(bookId);
+  if (!file) throw notFound('That file');
+  return { bytes: file.bytes, contentType: MIME[file.fileType], filename: safeFilename(book.title, file.fileType) };
+}
+
+export async function saveProgress(user: Viewer, bookId: string, position: string, percent: number) {
+  await requireBookAccess(user, bookId);
+  await db().readingProgress.upsert({
+    where: { userId_bookId: { userId: user.id, bookId } },
+    create: { userId: user.id, bookId, position, percent },
+    update: { position, percent },
+  });
+}

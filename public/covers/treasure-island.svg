@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 480" role="img">
+<title>Treasure Island by Robert Louis Stevenson</title>
+<rect width="320" height="480" fill="#1f4a4a"/>
+<rect width="18" height="480" fill="#000" opacity=".22"/>
+<rect x="32" y="28" width="262" height="424" fill="none" stroke="#d9cdb4" stroke-width="1.5" opacity=".7"/>
+<g fill="#f3efe4" font-family="Georgia, 'Times New Roman', serif"><text x="46" y="92" font-size="36">Treasure</text><text x="46" y="134.48" font-size="36">Island</text>
+<text x="46" y="430" font-size="19" font-style="italic">Robert Louis Stevenson</text></g>
+<path d="M46 392h64" stroke="#d9cdb4" stroke-width="3"/>
+</svg>

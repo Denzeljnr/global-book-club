@@ -1,0 +1,354 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  member
+  admin
+}
+
+enum ReadingFrequency {
+  casual
+  moderate
+  heavy
+}
+
+enum BookFormat {
+  digital
+  physical
+}
+
+enum RightsBasis {
+  public_domain
+  licensed
+  own_work
+  no_file
+}
+
+enum FileType {
+  epub
+  pdf
+  txt
+}
+
+enum CycleStatus {
+  active
+  archived
+}
+
+enum ReportStatus {
+  open
+  dismissed
+  removed
+}
+
+model User {
+  id                 String    @id @default(uuid())
+  name               String
+  email              String    @unique
+  passwordHash       String
+  role               Role      @default(member)
+  tokenVersion       Int       @default(0)
+  mustChangePassword Boolean   @default(false)
+  suspendedAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  preference  Preference?
+  assignments Assignment[]
+  messages    Message[]
+  readStates  GroupReadState[]
+  reports     MessageReport[]
+  progress    ReadingProgress[]
+  ratings     Rating[]
+  resetTokens PasswordResetToken[]
+  auditLogs   AuditLog[]
+  uploads     Upload[]
+
+  @@index([role])
+  @@index([createdAt])
+}
+
+model Preference {
+  id               String           @id @default(uuid())
+  userId           String           @unique
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  genres           Genre[]
+  readingFrequency ReadingFrequency
+  format           BookFormat
+  favourites       String?
+  completedAt      DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+}
+
+model Genre {
+  id          String       @id @default(uuid())
+  name        String       @unique
+  slug        String       @unique
+  books       Book[]
+  preferences Preference[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model Book {
+  id            String      @id @default(uuid())
+  slug          String?     @unique
+  title         String
+  author        String
+  genreId       String
+  genre         Genre       @relation(fields: [genreId], references: [id])
+  description   String
+  coverImage    String?
+  isActive      Boolean     @default(true)
+  readInApp     Boolean     @default(true)
+  allowDownload Boolean     @default(true)
+  externalUrl   String?
+  rightsBasis   RightsBasis @default(no_file)
+  rightsNote    String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  file        BookFile?
+  cover       BookCover?
+  chapters    BookChapter[]
+  groups      Group[]
+  assignments Assignment[]
+  progress    ReadingProgress[]
+  ratings     Rating[]
+
+  @@index([genreId, isActive])
+}
+
+model BookFile {
+  id        String   @id @default(uuid())
+  bookId    String   @unique
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  fileType  FileType
+  filename  String
+  size      Int
+  bytes     Bytes
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model BookCover {
+  id          String   @id @default(uuid())
+  bookId      String   @unique
+  book        Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  contentType String
+  bytes       Bytes
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model BookChapter {
+  id        String   @id @default(uuid())
+  bookId    String
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  order     Int
+  title     String
+  html      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([bookId, order])
+}
+
+/// A file being uploaded in parts (Vercel limits each request to 4.5 MB).
+model Upload {
+  id        String        @id @default(uuid())
+  adminId   String
+  admin     User          @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  filename  String
+  size      Int
+  parts     UploadPart[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([createdAt])
+}
+
+model UploadPart {
+  uploadId  String
+  upload    Upload   @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+  index     Int
+  bytes     Bytes
+  createdAt DateTime @default(now())
+
+  @@id([uploadId, index])
+}
+
+/// At most one active cycle: see the partial unique index in the migration.
+model Cycle {
+  id        String      @id @default(uuid())
+  label     String
+  startsAt  DateTime
+  endsAt    DateTime
+  status    CycleStatus @default(active)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  groups      Group[]
+  assignments Assignment[]
+
+  @@index([status, endsAt])
+}
+
+model Group {
+  id         String    @id @default(uuid())
+  cycleId    String
+  cycle      Cycle     @relation(fields: [cycleId], references: [id])
+  bookId     String
+  book       Book      @relation(fields: [bookId], references: [id])
+  name       String
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  assignments Assignment[]
+  messages    Message[]
+  readStates  GroupReadState[]
+
+  @@index([cycleId, bookId])
+}
+
+model Assignment {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cycleId   String
+  cycle     Cycle    @relation(fields: [cycleId], references: [id])
+  bookId    String
+  book      Book     @relation(fields: [bookId], references: [id])
+  groupId   String
+  group     Group    @relation(fields: [groupId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, cycleId])
+  @@index([groupId])
+  @@index([bookId])
+  @@index([cycleId])
+}
+
+model Message {
+  id        String    @id @default(uuid())
+  groupId   String
+  group     Group     @relation(fields: [groupId], references: [id])
+  /// Null once the account is deleted ("Former member").
+  userId    String?
+  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  content   String
+  isSpoiler Boolean   @default(false)
+  clientId  String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  reports MessageReport[]
+
+  @@unique([userId, clientId])
+  @@index([groupId, createdAt, id])
+  @@index([groupId, updatedAt])
+}
+
+model GroupReadState {
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  groupId    String
+  group      Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  lastReadAt DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@id([userId, groupId])
+}
+
+model MessageReport {
+  id         String       @id @default(uuid())
+  messageId  String
+  message    Message      @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  reporterId String
+  reporter   User         @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  reason     String
+  status     ReportStatus @default(open)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@unique([messageId, reporterId])
+  @@index([status, createdAt])
+}
+
+model ReadingProgress {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId    String
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  position  String
+  percent   Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, bookId])
+}
+
+model Rating {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId    String
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  stars     Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, bookId])
+  @@index([bookId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model AppSetting {
+  id              Int      @id @default(1)
+  automaticCycles Boolean  @default(true)
+  maxGroupSize    Int      @default(20)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  adminId   String?
+  admin     User?    @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  action    String
+  target    String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model RateLimit {
+  key         String   @id
+  count       Int
+  windowStart DateTime
+
+  @@index([windowStart])
+}

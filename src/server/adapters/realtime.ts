@@ -1,0 +1,56 @@
+import { createHmac } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { env } from '../env';
+import { logError } from '../log';
+
+/**
+ * Live updates only say that something changed in a group. Clients then fetch the messages over the
+ * REST API, where membership is checked, so no message text travels through a realtime channel.
+ */
+export type Signal = { type: 'changed' };
+
+export interface Realtime {
+  publish(groupId: string): Promise<void>;
+  client(groupId: string): { driver: 'sse' } | { driver: 'supabase'; url: string; key: string; topic: string };
+}
+
+const store = globalThis as unknown as { gbcBus?: EventEmitter };
+export const bus = (store.gbcBus ??= new EventEmitter().setMaxListeners(0));
+
+export const topicFor = (groupId: string) =>
+  `group-${createHmac('sha256', env().JWT_SECRET).update(groupId).digest('hex').slice(0, 40)}`;
+
+const local: Realtime = {
+  async publish(groupId) {
+    bus.emit(groupId);
+  },
+  client: () => ({ driver: 'sse' }),
+};
+
+const supabase: Realtime = {
+  async publish(groupId) {
+    try {
+      const response = await fetch(`${env().SUPABASE_URL}/realtime/v1/api/broadcast`, {
+        method: 'POST',
+        headers: { apikey: env().SUPABASE_SECRET_KEY!, 'content-type': 'application/json' },
+        body: JSON.stringify({ messages: [{ topic: topicFor(groupId), event: 'changed', payload: {} }] }),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!response.ok) throw new Error(`Realtime answered ${response.status}`);
+    } catch (error) {
+      // The message is already saved; clients also poll, so a lost signal only delays it.
+      logError('realtime publish', error);
+    }
+  },
+  client: (groupId) => ({
+    driver: 'supabase',
+    url: env().SUPABASE_URL!,
+    key: env().SUPABASE_PUBLISHABLE_KEY!,
+    topic: topicFor(groupId),
+  }),
+};
+
+export function realtime(): Realtime {
+  const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY } = env();
+  return SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY && SUPABASE_SECRET_KEY ? supabase : local;
+}
