@@ -30,7 +30,8 @@ const needsConfirmation = () =>
   badRequest('Confirm that you have the right to share this file before members can read or download it.');
 
 function toData(input: BookInput) {
-  const { coverUrl, externalUrl, rightsConfirmed: _confirmed, rightsNote, ...rest } = input;
+  const { coverUrl, externalUrl, rightsNote, title, author, genreId, description, readInApp, allowDownload, rightsBasis } = input;
+  const rest = { title, author, genreId, description, readInApp, allowDownload, rightsBasis };
   return {
     ...rest,
     externalUrl: externalUrl || null,

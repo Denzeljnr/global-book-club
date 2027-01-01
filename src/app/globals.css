@@ -1,0 +1,81 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-ash: #e9ebe6;
+  --color-leaf: #f8f9f6;
+  --color-ink: #1d241f;
+  --color-muted: #4b554e;
+  --color-forest: #245039;
+  --color-forest-deep: #17372a;
+  --color-walnut: #6b4730;
+  --color-rule: #c3c9bf;
+  --color-rust: #8f2f22;
+  --font-serif: 'Source Serif 4 Variable', Georgia, serif;
+  --font-sans: 'Source Sans 3 Variable', system-ui, sans-serif;
+}
+
+@layer base {
+  html { background: var(--color-ash); color: var(--color-ink); font-family: var(--font-sans); font-size: 106.25%; }
+  body { min-height: 100dvh; line-height: 1.55; overflow-wrap: break-word; }
+  h1, h2, h3 { font-family: var(--font-serif); line-height: 1.18; font-weight: 600; text-wrap: balance; }
+  h1 { font-size: clamp(1.9rem, 1.4rem + 2.2vw, 2.9rem); }
+  h2 { font-size: 1.5rem; }
+  h3 { font-size: 1.15rem; }
+  a { color: var(--color-forest); text-underline-offset: 3px; }
+  :focus-visible { outline: 3px solid #b06a2c; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  }
+}
+
+@layer components {
+  .wrap { width: 100%; max-width: 68rem; margin-inline: auto; padding-inline: 1.1rem; }
+  .narrow { max-width: 30rem; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.75rem; min-width: 2.75rem;
+    padding: .45rem 1.1rem; border-radius: 4px; border: 1px solid var(--color-forest); background: var(--color-forest);
+    color: #fff; font-weight: 600; text-decoration: none; cursor: pointer; text-align: center;
+  }
+  .btn:hover { background: var(--color-forest-deep); }
+  .btn:disabled { opacity: .6; cursor: default; }
+  .btn-quiet { background: transparent; color: var(--color-forest); }
+  .btn-quiet:hover { background: var(--color-leaf); }
+  .btn-danger { border-color: var(--color-rust); background: var(--color-rust); }
+  .btn-danger:hover { background: #6f2319; }
+  .linkish { min-height: 2.75rem; min-width: 2.75rem; color: var(--color-forest); text-decoration: underline; cursor: pointer; display: inline-flex; align-items: center; }
+  .field { display: flex; flex-direction: column; gap: .25rem; }
+  .field > label, .label { font-weight: 600; }
+  .hint { color: var(--color-muted); font-size: .92rem; }
+  .input {
+    width: 100%; min-height: 2.75rem; padding: .5rem .7rem; background: #fff; color: var(--color-ink);
+    border: 1px solid #7d877f; border-radius: 4px; font: inherit;
+  }
+  .check { display: flex; gap: .7rem; align-items: center; min-height: 2.75rem; cursor: pointer; }
+  .check > input { width: 1.25rem; height: 1.25rem; flex: none; accent-color: var(--color-forest); }
+  .notice { border-left: 4px solid var(--color-forest); background: var(--color-leaf); padding: .7rem .9rem; }
+  .notice-error { border-color: var(--color-rust); }
+  .sheet { background: var(--color-leaf); border: 1px solid var(--color-rule); border-radius: 6px; padding: 1.1rem; }
+  .section { padding-block: 1.6rem; border-top: 1px solid var(--color-rule); }
+  .cover { aspect-ratio: 2 / 3; width: 100%; object-fit: cover; border-radius: 2px 4px 4px 2px; box-shadow: 0 6px 12px -8px #000a; }
+  /* The shelf: books stand on a walnut plank. */
+  .shelf { border-bottom: 12px solid var(--color-walnut); box-shadow: 0 10px 14px -12px #000c; padding-inline: .75rem; }
+  .prose-page { max-width: 65ch; }
+  .prose-page h2 { margin-block: 1.6rem .4rem; }
+  .prose-page p, .prose-page ul { margin-block: .6rem; }
+  .prose-page ul { list-style: disc; padding-left: 1.2rem; }
+
+  .reader-light { --page: #fcfcfa; --text: #1d241f; --link: #245039; --edge: #c3c9bf; }
+  .reader-sepia { --page: #f3e9d2; --text: #3d3022; --link: #5b3a1d; --edge: #cdbb98; }
+  .reader-dark { --page: #151a17; --text: #d5dbd3; --link: #9ed0b2; --edge: #38423b; }
+  .reader { background: var(--page); color: var(--text); }
+  .reader .btn-quiet, .reader .linkish { color: var(--link); border-color: var(--link); }
+  .reader .btn-quiet:hover { background: transparent; }
+  .book-text { font-family: var(--font-serif); line-height: 1.7; max-width: 66ch; margin-inline: auto; }
+  .book-text :is(p, blockquote, ul, ol, dl, pre, table) { margin-block: .9em; }
+  .book-text :is(h1, h2, h3, h4) { margin-block: 1.4em .6em; font-size: 1.25em; }
+  .book-text :is(ul, ol) { padding-left: 1.4em; list-style: revert; }
+  .book-text blockquote { padding-left: 1em; border-left: 3px solid var(--edge); }
+  .book-text pre { white-space: pre-wrap; font-family: inherit; }
+  .book-text table { display: block; max-width: 100%; overflow-x: auto; }
+  .book-text td { padding: .15em .6em; vertical-align: top; }
+}

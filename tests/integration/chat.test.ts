@@ -170,7 +170,7 @@ describe('live updates', () => {
 
   it('sends Supabase only a content-free signal on an unguessable topic', async () => {
     const { alice, groupId } = await setup();
-    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 202 }));
+    const fetchMock = vi.fn(async (...args: [string, RequestInit]) => new Response(null, { status: args.length ? 202 : 500 }));
     vi.stubGlobal('fetch', fetchMock);
     Object.assign(process.env, { SUPABASE_URL: 'https://ref.supabase.test', SUPABASE_PUBLISHABLE_KEY: 'pk', SUPABASE_SECRET_KEY: 'sk' });
     resetEnvCache();

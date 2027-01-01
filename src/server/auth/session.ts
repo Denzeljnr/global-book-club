@@ -42,8 +42,8 @@ export async function userFromToken(token: string | undefined): Promise<SessionU
     select: { id: true, name: true, email: true, role: true, mustChangePassword: true, tokenVersion: true, suspendedAt: true },
   });
   if (!user || user.suspendedAt || user.tokenVersion !== version) return null;
-  const { suspendedAt: _suspendedAt, ...session } = user;
-  return session;
+  const { id, name, email, role, mustChangePassword, tokenVersion } = user;
+  return { id, name, email, role, mustChangePassword, tokenVersion };
 }
 
 export function sessionCookie(token: string | null): string {

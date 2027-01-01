@@ -4,6 +4,7 @@ import { logInfo } from '../log';
 import { selectBooks, selectForLateJoiner, type BookSelector, type SelectionMember } from './assignment';
 import { computeEndsAt, cycleLabel } from './dates';
 import { audit } from './audit';
+import { realtime } from '../adapters/realtime';
 
 const LOCK_KEY = 74_231;
 
@@ -137,9 +138,12 @@ export async function endCycle(options: { adminId?: string; now?: Date; cycleId?
       next = await createCycle(tx, now, selectBooks);
     }
     if (options.adminId) await audit(options.adminId, 'cycle.end', current.id, tx);
-    return { ended: current.id, next };
+    const closed = await tx.group.findMany({ where: { cycleId: current.id }, select: { id: true } });
+    return { ended: current.id, next, closed };
   });
   rememberEnd(result.next?.endsAt ?? null);
+  // Open chats switch to read-only without a reload.
+  await Promise.all(result.closed.map((group) => realtime().publish(group.id)));
   return result;
 }
 
