@@ -27,17 +27,16 @@ const RIGHTS = [
 ] as const;
 
 async function upload(bookId: string, file: File, progress: (text: string) => void) {
-  const { uploadId, partSize } = await api<{ uploadId: string; partSize: number }>('/api/admin/uploads', {
+  const target = await api<{ uploadId: string; url: string; headers: Record<string, string> }>('/api/admin/uploads', {
     method: 'POST',
     body: { filename: file.name, size: file.size, rightsConfirmed: true },
   });
-  const parts = Math.ceil(file.size / partSize);
-  for (let i = 0; i < parts; i++) {
-    progress(`Uploading part ${i + 1} of ${parts}…`);
-    await api(`/api/admin/uploads/${uploadId}/parts/${i}`, { method: 'PUT', raw: file.slice(i * partSize, (i + 1) * partSize) });
-  }
+  progress('Uploading the file…');
+  // Straight to storage: this request does not pass through the site's size limit.
+  const sent = await fetch(target.url, { method: 'PUT', headers: target.headers, body: file }).catch(() => null);
+  if (!sent?.ok) throw new Error('The file did not upload. Check your connection and try again.');
   progress('Checking the file…');
-  await api(`/api/admin/uploads/${uploadId}/finish`, { method: 'POST', body: { bookId } });
+  await api(`/api/admin/uploads/${target.uploadId}/finish`, { method: 'POST', body: { bookId } });
 }
 
 export function BookForm({ genres, initial }: { genres: { id: string; name: string }[]; initial: BookValues }) {

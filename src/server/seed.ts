@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { db } from './db';
+import { ensureBucket } from './adapters/storage';
 import { seedAdmin } from './services/accounts';
 import { attachFile } from './services/books';
 import { getSettings } from './services/cycles';
@@ -71,6 +72,7 @@ export async function seedBooks(): Promise<{ created: number; files: number; mis
 }
 
 export async function seedAll(): Promise<void> {
+  await ensureBucket();
   await getSettings();
   await seedGenres();
   console.log(

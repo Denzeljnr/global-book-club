@@ -7,7 +7,7 @@ export async function rateLimit(key: string, limit: number, windowSeconds: numbe
   const expired = new Date(now.getTime() - windowSeconds * 1000);
   // Prisma stores timestamps as UTC in "timestamp without time zone" columns.
   const rows = await db().$queryRaw<{ count: number }[]>`
-    INSERT INTO "RateLimit" ("key", "count", "windowStart") VALUES (${key}, 1, ${now}::timestamp)
+    INSERT INTO app."RateLimit" ("key", "count", "windowStart") VALUES (${key}, 1, ${now}::timestamp)
     ON CONFLICT ("key") DO UPDATE SET
       "count" = CASE WHEN "RateLimit"."windowStart" <= ${expired}::timestamp THEN 1 ELSE "RateLimit"."count" + 1 END,
       "windowStart" = CASE WHEN "RateLimit"."windowStart" <= ${expired}::timestamp THEN ${now}::timestamp ELSE "RateLimit"."windowStart" END

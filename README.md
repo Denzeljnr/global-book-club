@@ -18,7 +18,7 @@ You need [Node.js](https://nodejs.org) 22.13 or newer (24 recommended) and Git. 
 installation: the app runs its own database.
 
 ```
-git clone <repository address>
+git clone https://github.com/Denzeljnr/global-book-club.git
 cd global-book-club
 npm install
 npm run dev
@@ -48,13 +48,15 @@ On Linux use `npx playwright install --with-deps chromium`.
 | `npm run test` | Unit and integration tests |
 | `npm run test:e2e` | Browser tests (after `npm run build`) |
 | `npm run verify` | Everything above |
+| `npm run setup:production` | Prepare and test the live Supabase project (safe to repeat) |
+| `npm run backup`, `npm run restore` | Copy the live database and files; put them back. `-- --local` for this computer |
 | `npm run seed` / `npm run seed:demo` | Starter books and admin / sample data (never in production) |
 | `npm run typecheck`, `npm run lint` | Static checks |
 
 ## Environment variables
 
-See `.env.example`. In production `DATABASE_URL`, `JWT_SECRET` and `CRON_SECRET` are required, and on Vercel
-also `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY`.
+See `.env.example` for local development; live settings go in `.env.production.local` (never committed). In production `DATABASE_URL`, `JWT_SECRET` and `CRON_SECRET` are required, and on Vercel
+also `DIRECT_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY`.
 
 | Name | Purpose |
 | --- | --- |
@@ -63,7 +65,7 @@ also `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY`.
 | `JWT_SECRET`, `CRON_SECRET` | Sign sessions; protect the cycle endpoint |
 | `ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_INITIAL_PASSWORD` | The admin created by the seed |
 | `APP_URL` | Public address (defaults to the Vercel production URL) |
-| `SUPABASE_*` | Live chat in production |
+| `SUPABASE_*` | File storage and live chat in production |
 | `BREVO_API_KEY`, `EMAIL_FROM`, `EMAIL_FROM_NAME` | Optional password emails |
 | `DB_POOL_MAX` | Optional connection pool size (default 3) |
 

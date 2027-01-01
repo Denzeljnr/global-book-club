@@ -8,16 +8,21 @@ on disk was not changed, so where it mentions Render, Neon or `render.yaml`, thi
 | PROMPT.md says | What is built instead | Why |
 | --- | --- | --- |
 | Custom Node server with Socket.io | Plain Next.js. A `Realtime` interface: Supabase Realtime Broadcast in production, Server-Sent Events from an in-memory bus locally and in tests | Vercel runs many short-lived instances. Socket.io there closes every 5 minutes and cannot fan out between instances without an extra relay |
-| Socket events validated with Zod | All chat writes are REST calls validated with Zod. Realtime only signals "something changed" | No message text or member data passes through a public channel |
-| Render Blueprint | `vercel.json` with build command and monthly cron | Vercel has no Blueprint |
+| Socket events validated with Zod | All chat writes are REST calls validated with Zod. Realtime carries only an event type and a message id | No message text or member data passes through a public channel |
+| Render Blueprint | `vercel.json` with build command, daily cron and region `lhr1` (London, next to the database) | Vercel has no Blueprint |
 | Bind to `PORT`, shutdown signal | Handled by Vercel; local scripts stop PostgreSQL cleanly | Serverless |
 | In-process timer | Not used. `ensureCycleIsCurrent()` runs on dashboard open, server start, Vercel Cron and GitHub Actions | A serverless instance cannot hold a timer |
-| 15 MB upload in one request | Upload in 3 MB parts | Vercel rejects request bodies over 4.5 MB |
+| 15 MB upload through the server | The browser PUTs the file to a signed Supabase Storage address; the server then checks it | Vercel rejects request bodies over 4.5 MB |
+| Files in the database | Private Supabase Storage bucket; downloads and PDFs use 60 second signed addresses made after the access check. Without Supabase (local), files stay in PostgreSQL | Owner's requirement; 1 GB free storage against a 500 MB database |
 | In-memory rate limiting | Rate limits stored in PostgreSQL | Instances do not share memory |
 
-Supabase exposes the `public` schema through its Data API, and the browser holds the publishable
-key. Every table therefore has row level security enabled with no policies. The app connects as
-the table owner, which is not affected.
+## Supabase security
+
+- App tables are in the `app` schema, which the Data API does not serve. The Data API is also switched off on the project, and nothing here uses it.
+- Every table, including the migration history in `public`, has row level security with no policies. `anon` and `authenticated` have no privileges. The app connects as the table owner, which is not affected. New migrations must keep this true; a test checks it.
+- A secret key placed in `SUPABASE_PUBLISHABLE_KEY` is refused at startup, because that value is sent to browsers.
+- Pooler connections are encrypted, but the server certificate is not verified: Supabase signs it with its own authority, which Node does not trust.
+- Signed upload addresses last two hours (fixed by Supabase). Each is for one new file in `incoming/`, which the server re-checks and rewrites before use.
 
 ## Other decisions
 
@@ -28,8 +33,11 @@ the table owner, which is not affected.
 - Refused access to other people's groups and books answers 404, so their existence is not revealed.
 - A loading state is not placed above pages that can refuse access, because streaming would send status 200 first.
 - Reset tokens travel in the URL fragment so they never appear in server logs.
-- Chat messages have a 20 second fallback poll in case a live signal is lost.
+- An open, visible chat also fetches every 10 seconds. A lost signal can be silent, so this runs even while connected.
 - Deleting a message erases its text, including from the database.
 - Password reset links for the admin account cannot be generated from the panel.
-- With Supabase Realtime, a member suspended mid-session may still receive the empty "changed" signal until the page is reloaded. Every fetch is refused, so nothing is disclosed.
+- With Supabase Realtime, a member suspended mid-session may still receive the content-free signal until the page is reloaded. Every fetch is refused, so nothing is disclosed.
 - Starter books are added once. A book the admin deletes does not come back on the next deploy.
+- `.env.production.local` is read only by `setup:production`, `backup` and `restore`. Builds and `npm start` stop Next.js from loading env files (`scripts/run.ts`), so run them through npm, not `npx next`.
+- Backups are written by the app's own scripts (JSON rows and files), so PostgreSQL tools are not needed.
+- Cover images and extracted chapter text stay in the database; only original book files are in Storage.

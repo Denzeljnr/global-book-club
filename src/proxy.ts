@@ -3,14 +3,15 @@ import { NextResponse, type NextRequest } from 'next/server';
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const dev = process.env.NODE_ENV === 'development';
-  const supabase = process.env.SUPABASE_URL ? new URL(process.env.SUPABASE_URL).host : '';
+  // Live signals and signed file addresses go straight from the browser to Supabase.
+  const supabase = process.env.SUPABASE_URL ? new URL(process.env.SUPABASE_URL).origin : '';
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' https: data: blob:",
     "font-src 'self' data:",
-    `connect-src 'self'${supabase ? ` https://${supabase} wss://${supabase}` : ''}${dev ? ' ws:' : ''}`,
+    `connect-src 'self'${supabase ? ` ${supabase} ${supabase.replace(/^http/, 'ws')}` : ''}${dev ? ' ws:' : ''}`,
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { route } from '@/server/http';
 import { requireGroup } from '@/server/services/access';
-import { bus } from '@/server/adapters/realtime';
+import { bus, type Signal } from '@/server/adapters/realtime';
 import { readCookie, SESSION_COOKIE, userFromToken } from '@/server/auth/session';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +16,8 @@ export const GET = route({ access: 'member' }, async ({ request, params, user })
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       const send = (text: string) => controller.enqueue(encoder.encode(text));
-      const changed = () => send('data: changed\n\n');
+      // The same thing Supabase Realtime carries in production: an event type and a message id.
+      const changed = (signal: Signal) => send(`data: ${JSON.stringify(signal)}\n\n`);
       // Suspension or a password change ends an open connection at the next heartbeat.
       const heartbeat = setInterval(async () => {
         if (await userFromToken(token).catch(() => null)) send(': keep-alive\n\n');

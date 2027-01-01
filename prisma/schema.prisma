@@ -5,22 +5,30 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+  // Supabase's Data API only serves the schemas it is told to; "app" is never one of them.
+  schemas  = ["app"]
 }
 
 enum Role {
   member
   admin
+
+  @@schema("app")
 }
 
 enum ReadingFrequency {
   casual
   moderate
   heavy
+
+  @@schema("app")
 }
 
 enum BookFormat {
   digital
   physical
+
+  @@schema("app")
 }
 
 enum RightsBasis {
@@ -28,23 +36,31 @@ enum RightsBasis {
   licensed
   own_work
   no_file
+
+  @@schema("app")
 }
 
 enum FileType {
   epub
   pdf
   txt
+
+  @@schema("app")
 }
 
 enum CycleStatus {
   active
   archived
+
+  @@schema("app")
 }
 
 enum ReportStatus {
   open
   dismissed
   removed
+
+  @@schema("app")
 }
 
 model User {
@@ -72,6 +88,8 @@ model User {
 
   @@index([role])
   @@index([createdAt])
+
+  @@schema("app")
 }
 
 model Preference {
@@ -85,6 +103,8 @@ model Preference {
   completedAt      DateTime?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
+
+  @@schema("app")
 }
 
 model Genre {
@@ -95,6 +115,8 @@ model Genre {
   preferences Preference[]
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
+
+  @@schema("app")
 }
 
 model Book {
@@ -124,6 +146,8 @@ model Book {
   ratings     Rating[]
 
   @@index([genreId, isActive])
+
+  @@schema("app")
 }
 
 model BookFile {
@@ -133,9 +157,13 @@ model BookFile {
   fileType  FileType
   filename  String
   size      Int
-  bytes     Bytes
+  /// Set when the file is in Supabase Storage; otherwise the bytes are here (local development).
+  storagePath String?
+  bytes       Bytes?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@schema("app")
 }
 
 model BookCover {
@@ -146,6 +174,8 @@ model BookCover {
   bytes       Bytes
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@schema("app")
 }
 
 model BookChapter {
@@ -159,30 +189,24 @@ model BookChapter {
   updatedAt DateTime @updatedAt
 
   @@unique([bookId, order])
+
+  @@schema("app")
 }
 
-/// A file being uploaded in parts (Vercel limits each request to 4.5 MB).
+/// A book file on its way in. The browser sends it to a signed address, then asks for it to be checked.
 model Upload {
-  id        String        @id @default(uuid())
+  id        String   @id @default(uuid())
   adminId   String
-  admin     User          @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  admin     User     @relation(fields: [adminId], references: [id], onDelete: Cascade)
   filename  String
   size      Int
-  parts     UploadPart[]
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  /// Only used without Supabase Storage.
+  bytes     Bytes?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([createdAt])
-}
-
-model UploadPart {
-  uploadId  String
-  upload    Upload   @relation(fields: [uploadId], references: [id], onDelete: Cascade)
-  index     Int
-  bytes     Bytes
-  createdAt DateTime @default(now())
-
-  @@id([uploadId, index])
+  @@schema("app")
 }
 
 /// At most one active cycle: see the partial unique index in the migration.
@@ -199,6 +223,8 @@ model Cycle {
   assignments Assignment[]
 
   @@index([status, endsAt])
+
+  @@schema("app")
 }
 
 model Group {
@@ -217,6 +243,8 @@ model Group {
   readStates  GroupReadState[]
 
   @@index([cycleId, bookId])
+
+  @@schema("app")
 }
 
 model Assignment {
@@ -236,6 +264,8 @@ model Assignment {
   @@index([groupId])
   @@index([bookId])
   @@index([cycleId])
+
+  @@schema("app")
 }
 
 model Message {
@@ -257,6 +287,8 @@ model Message {
   @@unique([userId, clientId])
   @@index([groupId, createdAt, id])
   @@index([groupId, updatedAt])
+
+  @@schema("app")
 }
 
 model GroupReadState {
@@ -269,6 +301,8 @@ model GroupReadState {
   updatedAt  DateTime @updatedAt
 
   @@id([userId, groupId])
+
+  @@schema("app")
 }
 
 model MessageReport {
@@ -284,6 +318,8 @@ model MessageReport {
 
   @@unique([messageId, reporterId])
   @@index([status, createdAt])
+
+  @@schema("app")
 }
 
 model ReadingProgress {
@@ -297,6 +333,8 @@ model ReadingProgress {
   updatedAt DateTime @updatedAt
 
   @@id([userId, bookId])
+
+  @@schema("app")
 }
 
 model Rating {
@@ -311,6 +349,8 @@ model Rating {
 
   @@unique([userId, bookId])
   @@index([bookId])
+
+  @@schema("app")
 }
 
 model PasswordResetToken {
@@ -324,6 +364,8 @@ model PasswordResetToken {
   updatedAt DateTime  @updatedAt
 
   @@index([userId])
+
+  @@schema("app")
 }
 
 model AppSetting {
@@ -333,6 +375,8 @@ model AppSetting {
   booksSeededAt   DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+
+  @@schema("app")
 }
 
 model AuditLog {
@@ -344,6 +388,8 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+
+  @@schema("app")
 }
 
 model RateLimit {
@@ -352,4 +398,6 @@ model RateLimit {
   windowStart DateTime
 
   @@index([windowStart])
+
+  @@schema("app")
 }

@@ -6,6 +6,10 @@ import { isDatabaseRunning, startLocalDatabase } from './local-db';
 import { localDatabaseUrl } from './local-db-url';
 import { run } from './run';
 import { DATABASE_MARKER, E2E } from '../tests/e2e/config';
+import { FAKE_KEYS, startFakeSupabase } from '../tests/fake-supabase';
+
+// A stand-in Supabase, so the browser tests cover direct uploads, signed downloads and live signals.
+const supabase = await startFakeSupabase(E2E.supabasePort);
 
 const url = new URL(process.env.DATABASE_URL_TEST || localDatabaseUrl('gbc_test'));
 url.pathname = '/gbc_e2e';
@@ -32,14 +36,15 @@ const env: NodeJS.ProcessEnv = {
   ADMIN_NAME: E2E.admin.name,
   ADMIN_INITIAL_PASSWORD: E2E.admin.initialPassword,
   APP_URL: E2E.url,
-  SUPABASE_URL: '',
-  SUPABASE_PUBLISHABLE_KEY: '',
-  SUPABASE_SECRET_KEY: '',
+  SUPABASE_URL: supabase.url,
+  SUPABASE_PUBLISHABLE_KEY: FAKE_KEYS.publishable,
+  SUPABASE_SECRET_KEY: FAKE_KEYS.secret,
   BREVO_API_KEY: '',
 };
 process.on('SIGINT', () => {});
 process.on('SIGTERM', () => {});
 let code = (await run('prisma', ['migrate', 'deploy'], env)) || (await run('tsx', ['scripts/seed.ts'], env));
 if (code === 0) code = await run('next', ['start', '--port', String(E2E.port)], env);
+await supabase.stop();
 await stop();
 process.exit(code);

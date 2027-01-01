@@ -10,6 +10,7 @@ Hosting was changed by the owner to **Vercel + Supabase**; `docs/DECISIONS.md` o
 - `npm run test:e2e`: Playwright against the production build (port 3100, database `gbc_e2e`). Run `npm run build` first.
 - `npm run verify`: typecheck, lint, tests, build, e2e. Must pass before any commit is pushed.
 - `npm run seed:demo`: sample data (local databases only).
+- `npm run setup:production`, `backup`, `restore`: act on the LIVE project via `.env.production.local` (`--local` for this computer's database). Never run them against live without being asked.
 
 ## Architecture
 
@@ -23,8 +24,9 @@ Hosting was changed by the owner to **Vercel + Supabase**; `docs/DECISIONS.md` o
 
 - Server-side access checks on every request; refusals for other people's things answer 404.
 - Anything that creates or ends assignments runs inside `withCycleLock`.
-- Every new table needs `ENABLE ROW LEVEL SECURITY` in its migration (Supabase exposes `public`).
-- Realtime carries only "something changed"; never put message text or member data on a channel.
+- Tables live in the `app` schema (`@@schema("app")`); every new one needs `ENABLE ROW LEVEL SECURITY` in its migration and no policies. Never use the Supabase Data API.
+- Realtime carries only an event type and message id; never put message text or member data on a channel.
+- Run Next.js through `scripts/run.ts`, so `.env.production.local` is never loaded.
 - No `loading.tsx` above a page that can call `notFound()` (it would answer 200).
 - Never log passwords, tokens or message text. Never commit `.env*` (except the example).
 - No bash-only npm scripts. Do not weaken tests to get a pass.

@@ -7,6 +7,7 @@ export const DATABASE_MARKER = path.join(process.cwd(), '.data', 'e2e-started-da
 
 export const E2E = {
   port,
+  supabasePort: 3101,
   url: `http://localhost:${port}`,
   admin: {
     email: 'librarian@example.test',

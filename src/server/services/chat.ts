@@ -104,7 +104,7 @@ export async function sendMessage(viewer: Viewer, groupId: string, input: z.infe
     row = await db().$transaction(async (tx) => {
       // Holding the group row stops the cycle from ending between this check and the insert.
       const [open] = await tx.$queryRaw<{ open: boolean }[]>`
-        SELECT "archivedAt" IS NULL AS open FROM "Group" WHERE "id" = ${groupId} FOR SHARE`;
+        SELECT "archivedAt" IS NULL AS open FROM app."Group" WHERE "id" = ${groupId} FOR SHARE`;
       if (!open?.open) throw archivedError();
       return tx.message.create({ data: { groupId, userId: viewer.id, ...input }, select: fields });
     });
@@ -113,7 +113,7 @@ export async function sendMessage(viewer: Viewer, groupId: string, input: z.infe
     if (raced) return toDto(viewer)(raced);
     throw error;
   }
-  await realtime().publish(groupId);
+  await realtime().publish(groupId, { type: 'message.created', id: row.id });
   return toDto(viewer)(row);
 }
 
@@ -137,7 +137,7 @@ export async function deleteMessage(viewer: Viewer, messageId: string) {
     await tx.messageReport.updateMany({ where: { messageId, status: 'open' }, data: { status: 'removed' } });
     if (!own) await audit(viewer.id, 'message.delete', messageId, tx);
   });
-  await realtime().publish(message.groupId);
+  await realtime().publish(message.groupId, { type: 'message.deleted', id: messageId });
 }
 
 export async function reportMessage(viewer: Viewer, messageId: string, reason: string) {

@@ -1,13 +1,14 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, Prisma } from '@/generated/prisma/client';
 import { env } from './env';
+import { connectionOptions } from './database-url';
 
 // Only failures to connect: retrying after a dropped connection could repeat a write that happened.
 const CONNECTION_ERRORS = /ECONNREFUSED|timeout exceeded when trying to connect|connection timeout|Can't reach database/i;
 
 function create() {
   const adapter = new PrismaPg({
-    connectionString: env().DATABASE_URL,
+    ...connectionOptions(env().DATABASE_URL),
     max: env().DB_POOL_MAX,
     connectionTimeoutMillis: 10_000,
     idleTimeoutMillis: 10_000,

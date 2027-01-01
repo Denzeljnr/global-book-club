@@ -24,7 +24,8 @@ export default function PdfReader({ bookId, title, initialPosition, group }: Pro
     (async () => {
       const pdfjs = await import('pdfjs-dist');
       pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
-      const task = pdfjs.getDocument({ url: `/api/books/${bookId}/file?view=1` });
+      // The address redirects to a signed one that expires quickly, so the file is fetched in one go.
+      const task = pdfjs.getDocument({ url: `/api/books/${bookId}/file?view=1`, disableRange: true, disableStream: true });
       destroy = () => void task.destroy();
       const loaded = await task.promise;
       if (!stopped) {

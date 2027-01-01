@@ -7,6 +7,9 @@ import type { MessageDto } from '@/server/services/chat';
 export type Pending = { clientId: string; content: string; isSpoiler: boolean; failed: boolean; error?: string };
 export type Connection = 'connecting' | 'live' | 'offline';
 
+/** How often an open, visible chat checks for messages in case a live signal was lost. */
+const POLL_MS = 10_000;
+
 type Page = { messages: MessageDto[]; hasMore: boolean; archived: boolean };
 type Source = { driver: 'sse' } | { driver: 'supabase'; url: string; key: string; topic: string };
 
@@ -112,20 +115,25 @@ export function useMessages(groupId: string) {
         const client = new RealtimeClient(`${source.url.replace(/^http/, 'ws')}/realtime/v1`, {
           params: { apikey: source.key },
         });
+        // A closed client still reports its status; that must not overwrite the next connection's.
+        let open = true;
         client
           .channel(source.topic)
-          .on('broadcast', { event: 'changed' }, () => void sync())
+          .on('broadcast', { event: '*' }, () => void sync())
           .subscribe((status) => {
+            if (!open) return;
             if (status === 'SUBSCRIBED') live();
             else setConnection('offline');
           });
-        close = () => void client.disconnect();
+        close = () => {
+          open = false;
+          void client.disconnect();
+        };
         if (stopped) close();
       }
     }
 
-    // A slow poll covers a lost signal.
-    const poll = setInterval(() => document.visibilityState === 'visible' && void sync(), 20_000);
+    const poll = setInterval(() => document.visibilityState === 'visible' && void sync(), POLL_MS);
     const offline = () => setConnection('offline');
     const online = () => {
       close();

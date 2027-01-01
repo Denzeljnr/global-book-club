@@ -1,13 +1,12 @@
 import { db } from '../db';
 import { forbidden, notFound } from '../errors';
-import { storage } from '../adapters/storage';
+import * as storage from '../adapters/storage';
+import { MIME } from '../books/mime';
 import { sanitiseChapter } from '../books/sanitise';
 import type { SessionUser } from '../auth/session';
 import { requireBookAccess } from './access';
 
 type Viewer = Pick<SessionUser, 'id' | 'role'>;
-
-const MIME = { epub: 'application/epub+zip', pdf: 'application/pdf', txt: 'text/plain; charset=utf-8' };
 
 export function availability(book: {
   readInApp: boolean;
@@ -62,16 +61,23 @@ export function safeFilename(title: string, extension: string): string {
   return `${base || 'book'}.${extension}`;
 }
 
-/** The original bytes, for downloading or for the PDF reader. */
-export async function getBookFile(user: Viewer, bookId: string, purpose: 'download' | 'view') {
+/** Either a signed address to send the browser to, or the bytes themselves (local development). */
+export type BookDownload = { url: string } | { url?: undefined; bytes: Uint8Array; contentType: string; filename: string };
+
+/** The original file, for downloading or for the PDF reader. Access is checked before anything is signed. */
+export async function getBookFile(user: Viewer, bookId: string, purpose: 'download' | 'view'): Promise<BookDownload> {
   const book = await loadBook(user, bookId);
   const allowed = availability(book);
   if (purpose === 'download' ? !allowed.canDownload : !allowed.canRead || book.file?.fileType !== 'pdf') {
     throw forbidden(purpose === 'download' ? 'This book cannot be downloaded.' : 'This book cannot be read in the app.');
   }
-  const file = await storage.get(bookId);
+  const file = await db().bookFile.findUnique({ where: { bookId }, select: { fileType: true, bytes: true, storagePath: true } });
   if (!file) throw notFound('That file');
-  return { bytes: file.bytes, contentType: MIME[file.fileType], filename: safeFilename(book.title, file.fileType) };
+  const filename = safeFilename(book.title, file.fileType);
+  if (file.storagePath) {
+    return { url: await storage.signedDownload(file.storagePath, purpose === 'download' ? filename : undefined) };
+  }
+  return { bytes: file.bytes!, contentType: MIME[file.fileType], filename };
 }
 
 export async function saveProgress(user: Viewer, bookId: string, position: string, percent: number) {

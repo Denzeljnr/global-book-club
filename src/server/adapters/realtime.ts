@@ -4,13 +4,13 @@ import { env } from '../env';
 import { logError } from '../log';
 
 /**
- * Live updates only say that something changed in a group. Clients then fetch the messages over the
- * REST API, where membership is checked, so no message text travels through a realtime channel.
+ * Live updates carry an event type and a message id, nothing else. Clients then fetch messages over
+ * the REST API, where membership is checked, so no text or names travel through a realtime channel.
  */
-export type Signal = { type: 'changed' };
+export type Signal = { type: 'message.created' | 'message.deleted'; id: string } | { type: 'group.archived' };
 
 export interface Realtime {
-  publish(groupId: string): Promise<void>;
+  publish(groupId: string, signal: Signal): Promise<void>;
   client(groupId: string): { driver: 'sse' } | { driver: 'supabase'; url: string; key: string; topic: string };
 }
 
@@ -21,19 +21,19 @@ export const topicFor = (groupId: string) =>
   `group-${createHmac('sha256', env().JWT_SECRET).update(groupId).digest('hex').slice(0, 40)}`;
 
 const local: Realtime = {
-  async publish(groupId) {
-    bus.emit(groupId);
+  async publish(groupId, signal) {
+    bus.emit(groupId, signal);
   },
   client: () => ({ driver: 'sse' }),
 };
 
 const supabase: Realtime = {
-  async publish(groupId) {
+  async publish(groupId, { type, ...payload }) {
     try {
       const response = await fetch(`${env().SUPABASE_URL}/realtime/v1/api/broadcast`, {
         method: 'POST',
         headers: { apikey: env().SUPABASE_SECRET_KEY!, 'content-type': 'application/json' },
-        body: JSON.stringify({ messages: [{ topic: topicFor(groupId), event: 'changed', payload: {} }] }),
+        body: JSON.stringify({ messages: [{ topic: topicFor(groupId), event: type, payload }] }),
         signal: AbortSignal.timeout(4000),
       });
       if (!response.ok) throw new Error(`Realtime answered ${response.status}`);

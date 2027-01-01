@@ -13,6 +13,7 @@
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@supabase/realtime-js": "^2.121.0",
+    "@supabase/storage-js": "^2.121.0",
     "dotenv": "^18.0.10",
     "htmlparser2": "^12.0.0",
     "jose": "^6.3.1",
@@ -36,6 +37,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/sanitize-html": "^2.16.2",
+    "@types/ws": "^8.18.2",
     "@types/yauzl": "^3.4.0",
     "@types/yazl": "^3.3.1",
     "embedded-postgres": "^18.4.0-beta.17",
@@ -45,6 +47,7 @@
     "typescript": "~6.0",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",
+    "ws": "^8.23.4",
     "yazl": "^3.3.1"
   },
   "allowScripts": {
@@ -59,19 +62,22 @@
   },
   "scripts": {
     "dev": "tsx scripts/dev.ts",
-    "build": "prisma generate && tsx scripts/copy-pdfjs.ts && next build",
-    "start": "next start",
+    "build": "prisma generate && tsx scripts/copy-pdfjs.ts && tsx scripts/next.ts build",
+    "start": "tsx scripts/next.ts start",
     "start:local": "tsx scripts/start-local.ts",
-    "vercel-build": "prisma generate && tsx scripts/deploy-database.ts && tsx scripts/copy-pdfjs.ts && next build",
+    "vercel-build": "prisma generate && tsx scripts/deploy-database.ts && tsx scripts/copy-pdfjs.ts && tsx scripts/next.ts build",
     "db:deploy": "prisma migrate deploy && tsx scripts/seed.ts",
     "db:generate": "prisma generate",
     "seed": "tsx scripts/with-db.ts tsx scripts/seed.ts",
     "seed:demo": "tsx scripts/with-db.ts tsx scripts/seed-demo.ts",
-    "typecheck": "prisma generate && next typegen && tsc --noEmit",
+    "typecheck": "prisma generate && tsx scripts/next.ts typegen && tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run test:e2e",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "setup:production": "tsx scripts/setup-production.ts",
+    "backup": "tsx scripts/backup.ts",
+    "restore": "tsx scripts/restore.ts"
   }
 }

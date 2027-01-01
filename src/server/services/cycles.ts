@@ -143,7 +143,7 @@ export async function endCycle(options: { adminId?: string; now?: Date; cycleId?
   });
   rememberEnd(result.next?.endsAt ?? null);
   // Open chats switch to read-only without a reload.
-  await Promise.all(result.closed.map((group) => realtime().publish(group.id)));
+  await Promise.all(result.closed.map((group) => realtime().publish(group.id, { type: 'group.archived' })));
   return result;
 }
 

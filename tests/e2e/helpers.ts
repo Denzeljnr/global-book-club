@@ -1,4 +1,5 @@
-import { expect, type Browser, type Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { FAKE_KEYS } from '../fake-supabase';
 
 /** Collects console errors and page crashes, including Content Security Policy violations. */
 export function watchErrors(page: Page, errors: string[]) {
@@ -9,8 +10,17 @@ export function watchErrors(page: Page, errors: string[]) {
   page.on('pageerror', (error) => errors.push(error.message));
 }
 
+/** The secret key must never appear in anything sent to a browser. */
+export function watchForSecret(context: BrowserContext, errors: string[]) {
+  context.on('response', async (response) => {
+    const body = await response.text().catch(() => '');
+    if (body.includes(FAKE_KEYS.secret)) errors.push(`the secret key was sent by ${response.url()}`);
+  });
+}
+
 export async function newPerson(browser: Browser, errors: string[]) {
   const context = await browser.newContext();
+  watchForSecret(context, errors);
   const page = await context.newPage();
   watchErrors(page, errors);
   return { context, page };

@@ -17,3 +17,4 @@ src/generated/
 public/pdfjs/
 PROMPT.md
 *.log
+/backups/

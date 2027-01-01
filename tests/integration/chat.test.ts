@@ -163,7 +163,9 @@ describe('live updates', () => {
     const read = async () => new TextDecoder().decode((await reader.read()).value);
     expect(await read()).toContain('retry');
     await sendMessage(alice, groupId, message('hello'));
-    expect(await read()).toContain('data: changed');
+    const sent = await read();
+    expect(sent).toMatch(/^data: \{"type":"message.created","id":"[0-9a-f-]{36}"\}\n\n$/);
+    expect(sent).not.toContain('hello');
     abort.abort();
     expect((await reader.read()).done).toBe(true);
   });
@@ -184,14 +186,9 @@ describe('live updates', () => {
     expect(url).toBe('https://ref.supabase.test/realtime/v1/api/broadcast');
     expect(String(init.body)).not.toContain('private words');
     expect(String(init.body)).not.toContain(groupId);
-  });
-});
-
-describe('Supabase Data API', () => {
-  it('is shut out by row level security on every table', async () => {
-    const open = await db().$queryRaw<unknown[]>`
-      SELECT relname::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT relrowsecurity AND relname <> '_prisma_migrations'`;
-    expect(open).toEqual([]);
+    expect(String(init.body)).not.toContain('Alice');
+    const [sent] = (JSON.parse(String(init.body)) as { messages: { event: string; payload: object }[] }).messages;
+    expect(sent!.event).toBe('message.created');
+    expect(Object.keys(sent!.payload)).toEqual(['id']);
   });
 });

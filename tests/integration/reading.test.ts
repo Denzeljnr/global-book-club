@@ -10,7 +10,7 @@ import { GET as chapterRoute } from '@/app/api/books/[bookId]/chapters/[order]/r
 import { PUT as progressRoute } from '@/app/api/books/[bookId]/progress/route';
 import { POST as createBookRoute } from '@/app/api/admin/books/route';
 import { POST as startUploadRoute } from '@/app/api/admin/uploads/route';
-import { PUT as partRoute } from '@/app/api/admin/uploads/[uploadId]/parts/[index]/route';
+import { PUT as contentRoute } from '@/app/api/admin/uploads/[uploadId]/content/route';
 import { POST as finishRoute } from '@/app/api/admin/uploads/[uploadId]/finish/route';
 import { openReader } from '@/server/services/reading';
 import { seedBooks } from '@/server/seed';
@@ -48,7 +48,7 @@ describe('accepted files', () => {
       await attachFile(book.id, bytes, name);
       txtBookId = book.id;
       const stored = await db().bookFile.findUniqueOrThrow({ where: { bookId: book.id } });
-      expect(Buffer.from(stored.bytes).equals(bytes)).toBe(true);
+      expect(Buffer.from(stored.bytes!).equals(bytes)).toBe(true);
     }
     const txt = await db().bookChapter.findMany({ where: { bookId: txtBookId }, orderBy: { order: 'asc' } });
     expect(txt[0]).toMatchObject({ title: 'CHAPTER I' });
@@ -191,7 +191,7 @@ describe('access control', () => {
 });
 
 describe('admin uploads', () => {
-  it('needs a rights confirmation, then accepts the file in parts', async () => {
+  it('needs a rights confirmation, then accepts the file', async () => {
     const admin = await createMember({ role: 'admin' });
     const cookie = await cookieFor(admin);
     const [genreId] = await genreIds('poetry');
@@ -200,19 +200,23 @@ describe('admin uploads', () => {
     expect((await create(input)).status).toBe(400);
     const { id } = (await (await create({ ...input, rightsConfirmed: true })).json()) as { id: string };
 
-    const bytes = Buffer.from('A line of verse.\n\n'.repeat(250_000)); // 4.5 MB: two parts
+    const bytes = Buffer.from('A line of verse.\n\n'.repeat(250_000)); // 4.5 MB
     const begin = (rightsConfirmed: boolean) =>
       startUploadRoute(request('POST', '/x', { cookie, body: { filename: 'v.txt', size: bytes.length, rightsConfirmed } }));
     expect((await begin(false)).status).toBe(400);
-    const { uploadId, partSize } = (await (await begin(true)).json()) as { uploadId: string; partSize: number };
-    for (let index = 0; index * partSize < bytes.length; index++) {
-      const part = new Request('http://localhost:3000/x', {
-        method: 'PUT',
-        headers: { host: 'localhost:3000', origin: 'http://localhost:3000', cookie },
-        body: new Uint8Array(bytes.subarray(index * partSize, (index + 1) * partSize)),
-      });
-      expect((await partRoute(part, params({ uploadId, index: String(index) }))).status).toBe(200);
-    }
+    const { uploadId, url } = (await (await begin(true)).json()) as { uploadId: string; url: string };
+    expect(url).toBe(`/api/admin/uploads/${uploadId}/content`);
+    const send = (body: Buffer) =>
+      contentRoute(
+        new Request(`http://localhost:3000${url}`, {
+          method: 'PUT',
+          headers: { host: 'localhost:3000', origin: 'http://localhost:3000', cookie },
+          body: new Uint8Array(body),
+        }),
+        params({ uploadId }),
+      );
+    expect((await send(bytes.subarray(0, 100))).status).toBe(400);
+    expect((await send(bytes)).status).toBe(200);
     const done = await finishRoute(request('POST', '/x', { cookie, body: { bookId: id } }), params({ uploadId }));
     expect(done.status).toBe(200);
     expect((await db().bookFile.findUniqueOrThrow({ where: { bookId: id }, select: { size: true } })).size).toBe(bytes.length);

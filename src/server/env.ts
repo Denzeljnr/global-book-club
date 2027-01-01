@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { localDatabaseUrl } from '../../scripts/local-db-url';
+import { databaseUrlProblems, isSecretKey } from './database-url';
 
 const blank = (value: unknown) => (value === '' ? undefined : value);
 const optional = z.preprocess(blank, z.string().optional());
@@ -33,9 +34,14 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   }
   const result = schema.safeParse(values);
   const problems = result.success ? [] : result.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`);
+  if (result.success && result.data.SUPABASE_PUBLISHABLE_KEY && isSecretKey(result.data.SUPABASE_PUBLISHABLE_KEY)) {
+    // This key is sent to browsers.
+    problems.push('  - SUPABASE_PUBLISHABLE_KEY: this is a secret key. Use the publishable key');
+  }
   if (source.VERCEL && result.success) {
+    problems.push(...databaseUrlProblems(result.data.DATABASE_URL, source.DIRECT_URL || '').map((p) => `  - ${p}`));
     for (const name of ['SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_SECRET_KEY'] as const) {
-      if (!result.data[name]) problems.push(`  - ${name}: required on Vercel for live chat`);
+      if (!result.data[name]) problems.push(`  - ${name}: required on Vercel for files and live chat`);
     }
   }
   if (!result.success || problems.length) {

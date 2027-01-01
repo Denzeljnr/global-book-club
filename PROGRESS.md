@@ -14,3 +14,4 @@ The copy of `PROMPT.md` on disk still says Render + Neon; see `docs/DECISIONS.md
 - [x] Stage 6, full verification: `npm run verify` passed from a clean clone (80 tests, build, 2 browser tests); code review done.
 - [ ] Stage 7, GitHub: BLOCKED. `gh` is not installed. After `gh auth login`: set the noreply email, rewrite the placeholder author on all commits, check secrets, create the public repo, push `main`, watch CI, put the clone address in README.
 - [x] Stage 8, deployment files for Vercel + Supabase and `docs/DEPLOY.md`.
+- [x] Stage 9, Supabase hardening (owner, 2027-01-01): private schema and RLS, id-only signals with 10s fallback, private Storage with signed uploads and downloads, pooler settings, region lhr1, setup:production, backup and restore. Tested against local PostgreSQL and a stand-in Supabase, not a live project.

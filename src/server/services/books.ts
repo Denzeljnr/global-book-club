@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import { db, isUniqueViolation } from '../db';
 import { badRequest, conflict, notFound } from '../errors';
-import { storage } from '../adapters/storage';
+import * as storage from '../adapters/storage';
+import { env } from '../env';
 import { processBookFile } from '../books/process';
 import { detectImageType } from '../books/detect';
-import { MAX_COVER_BYTES, MAX_FILE_BYTES, UPLOAD_PART_BYTES } from '../books/limits';
+import { MAX_COVER_BYTES, MAX_FILE_BYTES } from '../books/limits';
 import { audit } from './audit';
+import { MIME } from '../books/mime';
 
 const httpsUrl = z.url({ protocol: /^https$/, message: 'Use a full https:// address.' }).max(500);
 
@@ -71,8 +73,10 @@ export async function deleteBook(adminId: string, bookId: string) {
   if (assigned || (await db().group.count({ where: { bookId } }))) {
     throw conflict('Members have been assigned this book, so it can only be deactivated.');
   }
+  const file = await db().bookFile.findUnique({ where: { bookId }, select: { storagePath: true } });
   const result = await db().book.deleteMany({ where: { id: bookId } });
   if (!result.count) throw notFound('That book');
+  if (file?.storagePath) await storage.removeObjects([file.storagePath]);
   await audit(adminId, 'book.delete', bookId);
 }
 
@@ -82,16 +86,33 @@ export async function attachFile(bookId: string, bytes: Uint8Array, filename: st
   if (!book) throw notFound('That book');
   if (book.rightsBasis === 'no_file') throw badRequest('Choose a rights basis for this book before adding a file.');
   const { fileType, chapters } = await processBookFile(bytes, filename);
-  await db().$transaction(
-    async (tx) => {
-      await storage.put(bookId, { fileType, filename: filename.slice(-200), bytes }, tx as never);
-      await tx.bookChapter.deleteMany({ where: { bookId } });
-      await tx.bookChapter.createMany({ data: chapters.map((c, order) => ({ bookId, order, ...c })) });
-      // Saved positions point into the old file.
-      await tx.readingProgress.deleteMany({ where: { bookId } });
-    },
-    { timeout: 60_000 },
-  );
+  const previous = await db().bookFile.findUnique({ where: { bookId }, select: { storagePath: true } });
+  // A new path each time, so the old file stays intact until the database points at the new one.
+  const storagePath = storage.usesStorage() ? storage.bookPath(bookId, fileType) : null;
+  if (storagePath) await storage.putObject(storagePath, bytes, MIME[fileType]);
+  const data = {
+    fileType,
+    filename: filename.slice(-200),
+    size: bytes.length,
+    storagePath,
+    bytes: storagePath ? null : new Uint8Array(bytes),
+  };
+  try {
+    await db().$transaction(
+      async (tx) => {
+        await tx.bookFile.upsert({ where: { bookId }, create: { bookId, ...data }, update: data, select: { id: true } });
+        await tx.bookChapter.deleteMany({ where: { bookId } });
+        await tx.bookChapter.createMany({ data: chapters.map((c, order) => ({ bookId, order, ...c })) });
+        // Saved positions point into the old file.
+        await tx.readingProgress.deleteMany({ where: { bookId } });
+      },
+      { timeout: 60_000 },
+    );
+  } catch (error) {
+    if (storagePath) await storage.removeObjects([storagePath]);
+    throw error;
+  }
+  if (previous?.storagePath) await storage.removeObjects([previous.storagePath]);
   return { fileType, chapters: chapters.length };
 }
 
@@ -101,41 +122,50 @@ export const uploadStartSchema = z.object({
   rightsConfirmed: z.literal(true, { message: 'Confirm that you have the right to share this file.' }),
 });
 
-/** Large files arrive in parts because Vercel limits the size of one request. */
+/**
+ * Says where the browser should PUT the file. With Supabase that is a signed Storage address,
+ * because Vercel refuses request bodies over 4.5 MB.
+ */
 export async function startUpload(adminId: string, filename: string, size: number) {
-  await db().upload.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 86_400_000) } } });
-  const upload = await db().upload.create({ data: { adminId, filename, size }, select: { id: true } });
-  return { uploadId: upload.id, partSize: UPLOAD_PART_BYTES };
-}
-
-export async function addUploadPart(adminId: string, uploadId: string, index: number, bytes: Uint8Array) {
-  const upload = await db().upload.findFirst({ where: { id: uploadId, adminId }, select: { size: true } });
-  if (!upload) throw notFound('That upload');
-  if (index < 0 || index >= Math.ceil(upload.size / UPLOAD_PART_BYTES) || bytes.length > UPLOAD_PART_BYTES) {
-    throw badRequest('That part of the file is not valid.');
-  }
-  const data = new Uint8Array(bytes);
-  await db().uploadPart.upsert({
-    where: { uploadId_index: { uploadId, index } },
-    create: { uploadId, index, bytes: data },
-    update: { bytes: data },
-    select: { index: true },
+  const stale = await db().upload.findMany({
+    where: { createdAt: { lt: new Date(Date.now() - 86_400_000) } },
+    select: { id: true },
   });
+  await storage.removeObjects(stale.map((u) => storage.incomingPath(u.id)));
+  await db().upload.deleteMany({ where: { id: { in: stale.map((u) => u.id) } } });
+
+  const { id } = await db().upload.create({ data: { adminId, filename, size }, select: { id: true } });
+  const headers: Record<string, string> = { 'content-type': 'application/octet-stream' };
+  if (!storage.usesStorage()) return { uploadId: id, url: `/api/admin/uploads/${id}/content`, headers };
+  const key = env().SUPABASE_PUBLISHABLE_KEY;
+  if (key) headers.apikey = key;
+  return { uploadId: id, url: await storage.signedUpload(storage.incomingPath(id)), headers };
 }
 
+/** Used only without Supabase Storage. */
+export async function receiveUpload(adminId: string, uploadId: string, bytes: Uint8Array) {
+  const upload = await db().upload.findFirst({ where: { id: uploadId, adminId }, select: { size: true } });
+  if (!upload || storage.usesStorage()) throw notFound('That upload');
+  if (bytes.length !== upload.size) throw badRequest('The upload was incomplete. Try again.');
+  await db().upload.update({ where: { id: uploadId }, data: { bytes: new Uint8Array(bytes) }, select: { id: true } });
+}
+
+/** Checks the uploaded file and, if it is acceptable, makes it the book's file. */
 export async function finishUpload(adminId: string, uploadId: string, bookId: string) {
   const upload = await db().upload.findFirst({
     where: { id: uploadId, adminId },
-    select: { filename: true, size: true, parts: { orderBy: { index: 'asc' }, select: { bytes: true } } },
+    select: { filename: true, size: true, bytes: true },
   });
   if (!upload) throw notFound('That upload');
+  const incoming = storage.incomingPath(uploadId);
   try {
-    const bytes = Buffer.concat(upload.parts.map((p) => p.bytes));
-    if (bytes.length !== upload.size) throw badRequest('The upload was incomplete. Try again.');
+    const bytes = storage.usesStorage() ? await storage.getObject(incoming) : upload.bytes;
+    if (!bytes || bytes.length !== upload.size) throw badRequest('The upload was incomplete. Try again.');
     const result = await attachFile(bookId, bytes, upload.filename);
     await audit(adminId, 'book.file', bookId);
     return result;
   } finally {
+    await storage.removeObjects([incoming]);
     await db().upload.deleteMany({ where: { id: uploadId } });
   }
 }

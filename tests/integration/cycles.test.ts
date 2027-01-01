@@ -16,7 +16,7 @@ const join = async (userId: string, genre = 'mystery') =>
 
 async function assertConsistent() {
   const duplicates = await db().$queryRaw<unknown[]>`
-    SELECT "userId" FROM "Assignment" GROUP BY "userId", "cycleId" HAVING count(*) > 1`;
+    SELECT "userId" FROM app."Assignment" GROUP BY "userId", "cycleId" HAVING count(*) > 1`;
   expect(duplicates).toEqual([]);
   expect(await db().cycle.count({ where: { status: 'active' } })).toBeLessThanOrEqual(1);
 }
@@ -143,13 +143,13 @@ describe('safety', () => {
 
     const cycle = await startCycle({ selector: selectBooks });
     await db().$executeRawUnsafe(`CREATE FUNCTION fail_new_group() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$`);
-    await db().$executeRawUnsafe(`CREATE TRIGGER fail_new_group BEFORE INSERT ON "Group" FOR EACH ROW EXECUTE FUNCTION fail_new_group()`);
+    await db().$executeRawUnsafe(`CREATE TRIGGER fail_new_group BEFORE INSERT ON app."Group" FOR EACH ROW EXECUTE FUNCTION fail_new_group()`);
     try {
       await expect(endCycle()).rejects.toThrow();
       expect(await db().cycle.findUniqueOrThrow({ where: { id: cycle.id } })).toMatchObject({ status: 'active' });
       expect(await db().group.count({ where: { archivedAt: null } })).toBe(1);
     } finally {
-      await db().$executeRawUnsafe(`DROP TRIGGER fail_new_group ON "Group"`);
+      await db().$executeRawUnsafe(`DROP TRIGGER fail_new_group ON app."Group"`);
       await db().$executeRawUnsafe(`DROP FUNCTION fail_new_group`);
     }
   });
