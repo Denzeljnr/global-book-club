@@ -55,6 +55,15 @@ describe('accepted files', () => {
   });
 });
 
+describe('chapter splitting', () => {
+  it('joins a heading-only section to the chapter after it', async () => {
+    const chapters = await parseEpub(await epub(['<h1>PROLOGUE</h1>', '<h2>The Storming</h2><p>It began.</p>', '<h2>THE END</h2>']));
+    expect(chapters.map((c) => c.title)).toEqual(['PROLOGUE: The Storming', 'THE END']);
+    expect(chapters[0]!.html).toContain('PROLOGUE');
+    expect(chapters[0]!.html).toContain('It began.');
+  });
+});
+
 describe('refused files', () => {
   it('rejects disguised and unknown files', async () => {
     const book = await shareable();
@@ -132,6 +141,16 @@ describe('access control', () => {
     expect((await chapter(book.id, own)).status).toBe(403);
     await db().book.update({ where: { id: book.id }, data: { rightsBasis: 'no_file' } });
     expect((await download(book.id, own)).status).toBe(403);
+  });
+
+  it('sanitises chapters again when they are read', async () => {
+    const { book, owner } = await setup();
+    await db().bookChapter.update({
+      where: { bookId_order: { bookId: book.id, order: 0 } },
+      data: { html: '<p onclick="x()">Kept</p><script>x()</script><img src=x onerror=x()>' },
+    });
+    const body = (await (await chapter(book.id, await cookieFor(owner))).json()) as { html: string };
+    expect(body.html).toBe('<p>Kept</p>');
   });
 
   it('saves the position and serves PDF byte ranges', async () => {

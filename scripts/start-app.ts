@@ -1,9 +1,12 @@
-import 'dotenv/config';
+import { config } from 'dotenv';
+import { ensureEnvFile } from './ensure-env';
 import { startLocalDatabase } from './local-db';
 import { localDatabaseUrl } from './local-db-url';
 import { run } from './run';
 
 export async function startApp(mode: 'dev' | 'start'): Promise<void> {
+  ensureEnvFile();
+  config({ quiet: true });
   let stop = async () => {};
   if (!process.env.DATABASE_URL) {
     stop = await startLocalDatabase();

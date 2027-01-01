@@ -92,7 +92,7 @@ export default async function DashboardPage() {
         {history.length ? (
           <ul className="mt-4 grid gap-6 md:grid-cols-2">
             {history.map((entry) => (
-              <li key={`${entry.groupId}`} className="grid grid-cols-[5.5rem_1fr] gap-4">
+              <li key={`${entry.groupId}`} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-4 sm:grid-cols-[5.5rem_minmax(0,1fr)]">
                 <div className="self-start"><Cover book={entry.book} /></div>
                 <div>
                   <h3>{entry.book.title}</h3>

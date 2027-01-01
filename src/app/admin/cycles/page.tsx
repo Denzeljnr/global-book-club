@@ -1,3 +1,4 @@
+import { plural } from '@/lib/plural';
 import type { Metadata } from 'next';
 import { ActionButton } from '@/components/ActionButton';
 import { AdminPage } from '@/components/AdminPage';
@@ -29,7 +30,7 @@ export default async function CyclesPage() {
             <>
               <h2>{active.label} is running</h2>
               <p className="my-2">
-                {active._count.assignments} readers in {active._count.groups} groups. It ends on {date(active.endsAt)} at 00:05 UTC.
+                {plural(active._count.assignments, 'reader')} in {plural(active._count.groups, 'group')}. It ends on {date(active.endsAt)} at 00:05 UTC.
               </p>
               <ActionButton
                 action="/api/admin/cycles/end"
@@ -65,7 +66,7 @@ export default async function CyclesPage() {
           <ul>
             {cycles.filter((c) => c.status === 'archived').map((c) => (
               <li key={c.id} className="border-b border-rule py-2">
-                {c.label}: {c._count.assignments} readers in {c._count.groups} groups
+                {c.label}: {plural(c._count.assignments, 'reader')} in {plural(c._count.groups, 'group')}
               </li>
             ))}
           </ul>

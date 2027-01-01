@@ -26,7 +26,7 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
     <div className="flex h-dvh flex-col">
       <SiteHeader />
       <main id="main" className="wrap flex min-h-0 flex-1 flex-col py-3">
-        <h1 className="mb-2 !text-xl">{group.name}</h1>
+        <h1 className="mb-2 !text-xl md:sr-only">{group.name}</h1>
         <GroupView groupId={group.id} isAdmin={user.role === 'admin'} book={book} />
       </main>
     </div>

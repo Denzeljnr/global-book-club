@@ -15,15 +15,15 @@ export async function SiteHeader() {
   return (
     <header className="border-b border-rule bg-leaf">
       <div className="wrap relative flex min-h-16 items-center justify-between gap-3">
-        <Link href={user ? '/dashboard' : '/'} className="flex min-h-11 items-center font-serif text-lg font-semibold text-ink no-underline">
+        <Link href={user ? '/dashboard' : '/'} className="flex min-h-11 items-center font-serif text-base font-semibold text-ink no-underline sm:text-lg">
           Global Book Club
         </Link>
         {user ? (
           <NavMenu links={links} />
         ) : (
           <nav aria-label="Account" className="flex items-center gap-2">
-            <Link href="/login" className="btn btn-quiet">Log in</Link>
-            <Link href="/signup" className="btn">Sign up</Link>
+            <Link href="/login" className="btn btn-quiet whitespace-nowrap !px-3">Log in</Link>
+            <Link href="/signup" className="btn whitespace-nowrap !px-3">Sign up</Link>
           </nav>
         )}
       </div>

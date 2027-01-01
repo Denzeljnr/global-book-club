@@ -1,3 +1,4 @@
+import { plural } from '@/lib/plural';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ActionButton } from '@/components/ActionButton';
@@ -23,7 +24,7 @@ export default async function BooksPage() {
               <h2 className="!text-lg">{book.title}</h2>
               <p className="hint">
                 {book.author}. {book.genre.name}. {book.file ? book.file.fileType.toUpperCase() : 'No file'}.
-                {' '}Assigned {book._count.assignments} times.
+                {' '}Assigned {plural(book._count.assignments, 'time')}.
                 {book.rating ? ` Rated ${book.rating.average.toFixed(1)} of 5 (${book.rating.count}).` : ' Not rated yet.'}
               </p>
               {!book.isActive ? <p><strong>Inactive</strong></p> : null}

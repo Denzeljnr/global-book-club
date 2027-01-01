@@ -104,7 +104,7 @@ export default function PdfReader({ bookId, title, initialPosition, group }: Pro
                 if (next >= 1 && next <= total) setPage(next);
               }}
             />
-            of {total || '…'}
+            <span className="whitespace-nowrap">of {total || '…'}</span>
           </label>
           <button type="button" className="btn btn-quiet" disabled={page >= total} onClick={() => setPage(page + 1)}>Next</button>
         </div>

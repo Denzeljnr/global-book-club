@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Message } from '@/components/Form';
 import { api } from '@/lib/api';
+import { plural } from '@/lib/plural';
 
 type PreviewData = {
   memberCount: number;
@@ -33,7 +34,7 @@ export function Preview() {
       <Message error={error} />
       {data ? (
         <div className="sheet mt-3" data-testid="preview">
-          <p className="font-semibold">{data.memberCount} readers, {data.groups.length} groups</p>
+          <p className="font-semibold">{plural(data.memberCount, 'reader')}, {plural(data.groups.length, 'group')}</p>
           <ul className="mt-2">
             {data.groups.map((group, i) => (
               <li key={i} className="border-t border-rule py-2">

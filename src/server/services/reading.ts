@@ -1,6 +1,7 @@
 import { db } from '../db';
 import { forbidden, notFound } from '../errors';
 import { storage } from '../adapters/storage';
+import { sanitiseChapter } from '../books/sanitise';
 import type { SessionUser } from '../auth/session';
 import { requireBookAccess } from './access';
 
@@ -52,7 +53,8 @@ export async function getChapter(user: Viewer, bookId: string, order: number) {
     select: { order: true, title: true, html: true },
   });
   if (!chapter) throw notFound('That chapter');
-  return chapter;
+  // Sanitised at upload too; doing it again here means safety never depends on how a row was written.
+  return { ...chapter, html: sanitiseChapter(chapter.html) };
 }
 
 export function safeFilename(title: string, extension: string): string {

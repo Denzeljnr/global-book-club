@@ -123,19 +123,34 @@ export async function parseEpub(bytes: Uint8Array): Promise<Chapter[]> {
   }
 
   const chapters: Chapter[] = [];
+  // A part title page ("PROLOGUE" and nothing else) is joined to the chapter that follows it.
+  type Opening = { title: string; html: string };
+  let pendingHeading = null as Opening | null;
   for (const section of sections) {
-    const html = sanitiseChapter(section.html);
+    let html = sanitiseChapter(section.html);
     const plain = html.replace(/<[^>]+>/g, '').trim();
     if (!plain) continue;
     const heading = /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/.exec(html)?.[1]?.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const previous = chapters.at(-1);
+    const body = html.replace(/<h[1-6][^>]*>[\s\S]*?<\/h[1-6]>/g, '').replace(/<[^>]+>/g, '').trim();
+    const title = section.title || heading || '';
+    if (!body) {
+      pendingHeading = { title: pendingHeading?.title || title, html: `${pendingHeading?.html ?? ''}${html}\n` };
+      continue;
+    }
+    const opening: Opening | null = pendingHeading;
+    pendingHeading = null;
+    if (opening) html = `${opening.html}${html}`;
     // A file with no title of its own continues the chapter before it.
-    if (!section.title && !heading && previous && toc.size && previous.title !== LICENCE_TITLE) {
+    if (!title && !opening && previous && toc.size && previous.title !== LICENCE_TITLE) {
       previous.html += `\n${html}`;
       continue;
     }
-    chapters.push({ title: decodeEntities(section.title || heading || `Section ${chapters.length + 1}`), html });
+    const full = opening?.title && title && opening.title !== title ? `${opening.title}: ${title}` : title || opening?.title;
+    chapters.push({ title: decodeEntities(full || `Section ${chapters.length + 1}`), html });
   }
+  // Headings left over at the very end still belong to the book.
+  if (pendingHeading) chapters.push({ title: decodeEntities(pendingHeading.title || `Section ${chapters.length + 1}`), html: pendingHeading.html });
   if (!chapters.length) throw badRequest('No readable text was found in this EPUB.');
   return chapters;
 }

@@ -21,7 +21,7 @@
   h1 { font-size: clamp(1.9rem, 1.4rem + 2.2vw, 2.9rem); }
   h2 { font-size: 1.5rem; }
   h3 { font-size: 1.15rem; }
-  a { color: var(--color-forest); text-underline-offset: 3px; }
+  a { color: var(--color-forest); text-decoration-line: underline; text-underline-offset: 3px; }
   :focus-visible { outline: 3px solid #b06a2c; outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

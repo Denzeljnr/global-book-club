@@ -26,7 +26,7 @@ export default async function MemberPage({ params }: { params: Promise<{ userId:
       <p>Joined {new Intl.DateTimeFormat('en-GB', { dateStyle: 'long' }).format(member.createdAt)}</p>
       <p>
         {preference
-          ? `Reads ${preference.genres.map((g) => g.name).join(', ')}. ${preference.readingFrequency} reader, prefers ${preference.format} books.`
+          ? `Reads ${preference.genres.map((g) => g.name).join(', ')}. Reading pace: ${preference.readingFrequency}. Prefers ${preference.format} books.`
           : 'Has not chosen preferences yet.'}
       </p>
       {preference?.favourites ? <p>Favourites: {preference.favourites}</p> : null}

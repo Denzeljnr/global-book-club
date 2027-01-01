@@ -1,3 +1,4 @@
+import { plural } from '@/lib/plural';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AdminPage } from '@/components/AdminPage';
@@ -21,7 +22,7 @@ export default async function GroupsPage() {
                   <Link href={`/admin/groups/${g.id}`} className="block py-2 text-ink no-underline hover:bg-leaf">
                     <strong className="underline">{g.name}</strong>
                     <span className="hint block">
-                      {g.cycle.label}. {g._count.assignments} readers, {g._count.messages} messages.
+                      {g.cycle.label}. {plural(g._count.assignments, 'reader')}, {plural(g._count.messages, 'message')}.
                     </span>
                   </Link>
                 </li>

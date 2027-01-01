@@ -24,3 +24,10 @@ the table owner, which is not affected.
 - Next.js, React and Prisma 7.10 (`@prisma/client` has no stable 8 yet). TypeScript 6.0, not 7, because `typescript-eslint` does not support 7. ESLint 9, because `eslint-config-next` plugins do not support 10.
 - Passwords: Argon2id through `@node-rs/argon2` (prebuilt binaries, no build tools).
 - EPUB images are not shown in the reader; the download keeps the original file untouched.
+- The Vercel cron runs daily at 01:00 UTC, not only monthly: Hobby allows one run a day, it retries a missed roll-over within a day, and the daily query helps keep a free Supabase project from pausing after a week of inactivity.
+- Refused access to other people's groups and books answers 404, so their existence is not revealed.
+- A loading state is not placed above pages that can refuse access, because streaming would send status 200 first.
+- Reset tokens travel in the URL fragment so they never appear in server logs.
+- Chat messages have a 20 second fallback poll in case a live signal is lost.
+- Deleting a message erases its text, including from the database.
+- Password reset links for the admin account cannot be generated from the panel.
