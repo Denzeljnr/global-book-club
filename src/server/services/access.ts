@@ -49,6 +49,21 @@ export async function requireBookAccess(user: Viewer, bookId: string): Promise<v
 }
 
 /**
+ * A general book's cover is for any member. A club book's cover is for that club's members only:
+ * the site owner gets no way in, and a hidden or removed book shows none.
+ */
+export async function requireCoverAccess(userId: string, bookId: string) {
+  const book = await db().book.findUnique({ where: { id: bookId }, select: { clubId: true, hiddenAt: true, removedAt: true } });
+  const refuse = () => notFound('That cover');
+  if (!book || book.removedAt) throw refuse();
+  if (book.clubId) {
+    const club = await db().club.findFirst({ where: { id: book.clubId, ...myClub(userId) }, select: { id: true } });
+    if (!club || book.hiddenAt) throw refuse();
+  }
+  return book;
+}
+
+/**
  * General discussions are for their readers and the site admin. A club's discussions are for its
  * members (those who read it) and its Host, and for nobody else.
  */

@@ -1,3 +1,5 @@
+import drawn from './cover-colours.json';
+
 /** Cloth colours; each carries cream lettering at well over 4.5:1. */
 const CLOTH = ['#1f4d3a', '#6b4430', '#7a1f2b', '#243b63', '#4d3259', '#6d470d', '#25565b', '#454527', '#5c2a2a', '#2e3b47'];
 
@@ -12,7 +14,10 @@ export function bindingFor(title: string) {
   };
 }
 
-export const spineStyle = (title: string) => {
+const DRAWN = drawn as Record<string, string>;
+
+/** The spine takes its colour from the cover, where there is one; all are dark enough for the title. */
+export const spineStyle = (title: string, cover?: { coverImage?: string | null; coverColour?: string | null }) => {
   const { colour, height, width } = bindingFor(title);
-  return { background: colour, height: `${height}rem`, width: `${width}rem` };
+  return { background: cover?.coverColour ?? DRAWN[cover?.coverImage ?? ''] ?? colour, height: `${height}rem`, width: `${width}rem` };
 };

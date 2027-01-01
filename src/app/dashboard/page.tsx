@@ -6,6 +6,10 @@ import { Page } from '@/components/Page';
 import { ReportBook } from '@/components/ReportBook';
 import { Bookshelf } from '@/components/Bookshelf';
 import { NewBook } from '@/components/NewBook';
+import { ListFilters } from '@/components/ListFilters';
+import { Pager } from '@/components/Pager';
+import { matches, oneOf, pageNumber, param, slicePage, type Params } from '@/lib/list';
+import { searchText } from '@/lib/search-text';
 import { Ornament } from '@/components/Ornament';
 import { requireUser } from '@/lib/server-user';
 import { getDashboard } from '@/server/services/dashboard';
@@ -34,12 +38,20 @@ function BookActions({ book }: { book: NonNullable<Data['current']>['book'] }) {
   );
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<Params> }) {
   const user = await requireUser();
   const data = await getDashboard(user.id);
   const { automaticCycles } = await getSettings();
   const { current, cycle, history, preferences, clubReads, inGeneralClub } = data;
   const book = current?.book;
+
+  const query = await searchParams;
+  const q = await searchText(query, 'h');
+  const sort = oneOf(param(query, 'hsort'), ['newest', 'oldest', 'title']);
+  const matching = history.filter((entry) => matches(q, entry.book.title, entry.book.author));
+  if (sort === 'oldest') matching.reverse();
+  if (sort === 'title') matching.sort((a, b) => a.book.title.localeCompare(b.book.title));
+  const shelf = slicePage(matching, pageNumber(query, 'h'));
 
   return (
     <Page>
@@ -129,13 +141,20 @@ export default async function DashboardPage() {
 
       <section aria-labelledby="history">
         <h2 id="history">Reading history</h2>
+        {history.length > 1 ? (
+          <div className="mt-3">
+            <ListFilters prefix="h" search="Search your reading history" q={q} choices={[{ name: 'sort', label: 'Sort by', value: sort, options: [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['title', 'Title']] }]} />
+            <Pager total={shelf.total} page={shelf.page} params={query} prefix="h" noun="book" />
+          </div>
+        ) : null}
         <Bookshelf
-          empty="The shelf is waiting. Books you finish a month with will stand here, ready to rate."
-          books={history.map((entry) => ({
+          empty={history.length ? 'No book matches. Try part of the title or author, or clear the filters.' : 'The shelf is waiting. Books you finish a month with will stand here, ready to rate.'}
+          books={shelf.rows.map((entry) => ({
             key: entry.groupId,
             bookId: entry.book.id,
             title: entry.book.title,
             coverImage: entry.book.coverImage,
+            coverColour: entry.book.coverColour,
             note: `${entry.book.author}, ${entry.cycleLabel}`,
             stars: entry.stars,
             groupId: entry.groupId,

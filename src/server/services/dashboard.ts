@@ -8,7 +8,7 @@ import { myClub, visibleAssignments } from './access';
 import { ensureClubReads } from './club-reads';
 
 const bookCard = {
-  id: true, title: true, author: true, coverImage: true, description: true, externalUrl: true,
+  id: true, title: true, author: true, coverImage: true, coverColour: true, description: true, externalUrl: true,
   readInApp: true, allowDownload: true, rightsBasis: true, file: { select: { fileType: true } },
 } as const;
 

@@ -29,7 +29,8 @@ export default function PrivacyPage() {
         <p>
           A private club’s members, books, chats and files are shown only to that club’s members. The site’s admin screens do not
           show private chats. If someone reports a message, the site owner sees that message, who sent it, when, and the reason
-          given. The owner can open books uploaded to a club to check reports or rule breaking, and each opening is logged.
+          given. The owner can open books and cover pictures uploaded to a club to check reports or rule breaking, and each opening is
+          logged. Hidden photo details, such as where a picture was taken, are removed from every cover.
         </p>
         <p>
           Private chats are <strong>not end-to-end encrypted</strong>. Whoever operates the site controls the database and could

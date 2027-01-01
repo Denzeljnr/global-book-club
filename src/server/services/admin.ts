@@ -36,15 +36,14 @@ export async function overview() {
   };
 }
 
-export function searchMembers(query: string) {
-  return db().user.findMany({
-    where: query
-      ? { OR: [{ name: { contains: query, mode: 'insensitive' } }, { email: { contains: query.toLowerCase() } }] }
-      : {},
-    orderBy: { createdAt: 'desc' },
-    take: 100,
-    select: { id: true, name: true, email: true, role: true, suspendedAt: true, createdAt: true },
-  });
+/** What is waiting for the site owner, shown beside the admin menu. */
+export async function waitingCounts() {
+  const [clubs, messages, books] = await Promise.all([
+    db().club.count({ where: { status: 'pending' } }),
+    db().messageReport.count({ where: { status: 'open' } }),
+    db().bookReport.count({ where: { status: 'open' } }),
+  ]);
+  return { clubs, reports: messages + books };
 }
 
 export async function getMember(userId: string) {
@@ -95,19 +94,6 @@ export async function adminResetLink(adminId: string, userId: string, reason: st
   });
 }
 
-export function listGroups() {
-  return db().group.findMany({
-    where: { cycle: { clubId: null } },
-    orderBy: [{ archivedAt: { sort: 'desc', nulls: 'first' } }, { createdAt: 'desc' }],
-    take: 200,
-    select: {
-      id: true, name: true, archivedAt: true,
-      cycle: { select: { label: true } },
-      _count: { select: { assignments: true, messages: true } },
-    },
-  });
-}
-
 export function groupMembers(groupId: string) {
   return db().user.findMany({
     where: { assignments: { some: { groupId } } },
@@ -117,12 +103,12 @@ export function groupMembers(groupId: string) {
 }
 
 /** For private clubs the owner sees only the reported message: its text, sender, time and reason. */
-export async function listReports() {
+export async function listReports(ids?: string[]) {
   const reports = await db().messageReport.findMany({
-    where: { status: 'open' },
+    where: ids ? { id: { in: ids } } : { status: 'open' },
     orderBy: { createdAt: 'asc' },
     select: {
-      id: true, reason: true, createdAt: true,
+      id: true, reason: true, createdAt: true, status: true,
       reporter: { select: { name: true } },
       message: {
         select: {
@@ -140,6 +126,8 @@ export async function listReports() {
       ...report,
       message: {
         ...message,
+        // Once a private club's report is settled, its words are not shown again.
+        content: club && report.status !== 'open' ? '' : message.content,
         club: club?.name ?? null,
         group: club ? null : { id: groupId, name: group.name },
         quote: club ? null : quote,

@@ -15,7 +15,7 @@ export default async function Home() {
   const place = (list: typeof spines, onPhones = list.length) =>
     list.map((book, i) => (
       <li key={book.slug} className={i < onPhones ? undefined : 'spare'}>
-        <span className="spine" style={spineStyle(book.title)}>{book.title}</span>
+        <span className="spine" style={spineStyle(book.title, { coverImage: `/covers/${book.slug}.svg` })}>{book.title}</span>
       </li>
     ));
 

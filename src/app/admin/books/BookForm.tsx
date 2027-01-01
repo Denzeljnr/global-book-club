@@ -3,7 +3,9 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Field, Message } from '@/components/Form';
+import { CoverField, NO_COVER_CHANGE, type CoverChoice } from '@/components/CoverField';
 import { api } from '@/lib/api';
+import { sendCover } from '@/lib/upload';
 
 export type BookValues = {
   id?: string;
@@ -12,6 +14,8 @@ export type BookValues = {
   genreId: string;
   description: string;
   coverUrl: string;
+  coverImage: string | null;
+  slug: string | null;
   externalUrl: string;
   readInApp: boolean;
   allowDownload: boolean;
@@ -44,7 +48,13 @@ export function BookForm({ genres, initial }: { genres: { id: string; name: stri
   const [values, setValues] = useState(initial);
   const [confirmed, setConfirmed] = useState(false);
   const [file, setFile] = useState<File | null>(null);
-  const [cover, setCover] = useState<File | null>(null);
+  const [cover, setCover] = useState<CoverChoice>(NO_COVER_CHANGE);
+  // A saved cover stays previewed until the server's new one arrives; then the choice is done with.
+  const [shown, setShown] = useState(initial.coverImage);
+  if (shown !== initial.coverImage) {
+    setShown(initial.coverImage);
+    setCover(NO_COVER_CHANGE);
+  }
   const [state, setState] = useState<{ busy?: string; error?: string; success?: string }>({});
   const set = (patch: Partial<BookValues>) => setValues((v) => ({ ...v, ...patch }));
   const text = (name: 'title' | 'author' | 'coverUrl' | 'externalUrl' | 'rightsNote') => ({
@@ -58,15 +68,22 @@ export function BookForm({ genres, initial }: { genres: { id: string; name: stri
     if (file && values.rightsBasis === 'no_file') return setState({ error: 'Choose a rights basis before adding a file.' });
     if (file && !confirmed) return setState({ error: 'Confirm that you have the right to share this file.' });
     if (file && file.size > 15 * 1024 * 1024) return setState({ error: 'Files can be at most 15 MB.' });
+    if (cover.file && !confirmed) return setState({ error: 'Confirm that you have the right to share this cover.' });
     setState({ busy: 'Saving…' });
-    const { id, ...fields } = values;
+    const { id, coverImage, slug, ...fields } = values;
+    void coverImage;
+    void slug;
     let bookId = id;
     try {
       const body = { ...fields, rightsConfirmed: confirmed };
       if (bookId) await api(`/api/admin/books/${bookId}`, { method: 'PUT', body });
       else bookId = (await api<{ id: string }>('/api/admin/books', { method: 'POST', body })).id;
-      if (cover) await api(`/api/admin/books/${bookId}/cover`, { method: 'PUT', raw: cover });
       if (file) await upload(bookId!, file, (busy) => setState({ busy }));
+      // After the file, so that a chosen cover wins over one found inside an EPUB.
+      if (cover.file) {
+        setState({ busy: 'Saving the cover…' });
+        await sendCover('/api/admin/uploads', `/api/admin/books/${bookId}/cover`, cover.file);
+      } else if (cover.designed && id) await api(`/api/admin/books/${bookId}/cover`, { method: 'DELETE' });
       setState({ success: 'Book saved.' });
       if (!id) router.push(`/admin/books/${bookId}`);
       router.refresh();
@@ -79,6 +96,15 @@ export function BookForm({ genres, initial }: { genres: { id: string; name: stri
 
   return (
     <form method="post" onSubmit={submit} className="flex max-w-xl flex-col gap-4">
+      <CoverField
+        title={values.title}
+        current={initial.coverImage}
+        slug={values.slug}
+        choice={cover}
+        onChange={setCover}
+        bookFile={file}
+      />
+      <Field label="Or a cover address (https)" type="url" {...text('coverUrl')} />
       <Field label="Title" {...text('title')} required />
       <Field label="Author" {...text('author')} required />
       <div className="field">
@@ -93,11 +119,6 @@ export function BookForm({ genres, initial }: { genres: { id: string; name: stri
         <label htmlFor="description">Description</label>
         <textarea id="description" className="input" rows={4} required maxLength={3000} value={values.description} onChange={(e) => set({ description: e.target.value })} />
       </div>
-      <div className="field">
-        <label htmlFor="cover">Cover image (PNG, JPEG or WebP, up to 1 MB)</label>
-        <input id="cover" type="file" className="input" accept="image/png,image/jpeg,image/webp" onChange={(e) => setCover(e.target.files?.[0] ?? null)} />
-      </div>
-      <Field label="Or a cover address (https)" type="url" {...text('coverUrl')} />
       <Field label="Where to get a copy (https, optional)" type="url" {...text('externalUrl')} />
       <div className="field">
         <label htmlFor="rights">Rights basis</label>
@@ -112,10 +133,10 @@ export function BookForm({ genres, initial }: { genres: { id: string; name: stri
         <label htmlFor="file">Book file (EPUB, PDF or TXT, up to 15 MB)</label>
         <input id="file" type="file" className="input" accept=".epub,.pdf,.txt" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       </div>
-      {values.rightsBasis !== 'no_file' ? (
+      {values.rightsBasis !== 'no_file' || cover.file ? (
         <label className="check">
           <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-          I confirm that I have the right to share this file with members
+          I confirm that I have the right to share this book and its cover with members
         </label>
       ) : null}
       <label className="check">

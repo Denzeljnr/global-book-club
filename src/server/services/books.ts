@@ -9,8 +9,10 @@ import { pdfPages } from '../books/pdf';
 import { escapeHtml } from '../books/sanitise';
 import { relocateQuotes } from './passages';
 import { logError } from '../log';
-import { detectImageType } from '../books/detect';
+import { prepareCover, type PreparedCover } from '../books/cover';
+import { epubCover } from '../books/epub';
 import { MAX_COVER_BYTES, MAX_FILE_BYTES } from '../books/limits';
+import { requireCoverAccess } from './access';
 import { audit } from './audit';
 import { MIME } from '../books/mime';
 
@@ -58,7 +60,7 @@ function toData(input: BookInput) {
     ...rest,
     externalUrl: externalUrl || null,
     rightsNote: rightsNote || null,
-    ...(coverUrl ? { coverImage: coverUrl } : {}),
+    ...(coverUrl ? { coverImage: coverUrl, coverColour: null } : {}),
   };
 }
 
@@ -79,6 +81,8 @@ export async function updateBook(adminId: string, bookId: string, input: BookInp
   const removeCover = input.coverUrl === '' && before.coverImage?.startsWith('https://');
   const data = { ...toData(input), ...(removeCover ? { coverImage: null } : {}) };
   await db().book.update({ where: { id: bookId }, data, select: { id: true } });
+  // A new address replaces an uploaded picture.
+  if (input.coverUrl) await db().bookCover.deleteMany({ where: { bookId } });
   await audit(adminId, 'book.update', bookId);
 }
 
@@ -148,6 +152,7 @@ export async function attachFile(bookId: string, bytes: Uint8Array, filename: st
     throw error;
   }
   if (previous?.storagePath) await storage.removeObjects([previous.storagePath]);
+  if (fileType === 'epub') await applyEpubCover(bookId, bytes);
   return { fileType, chapters: chapters.length };
 }
 
@@ -189,7 +194,12 @@ export async function receiveUpload(adminId: string, uploadId: string, bytes: Ui
 }
 
 /** Fetches a person's own upload, hands it to `handle`, and clears it away afterwards. */
-export async function finishUploadFor<T>(userId: string, uploadId: string, handle: (bytes: Uint8Array, filename: string) => Promise<T>) {
+export async function finishUploadFor<T>(
+  userId: string,
+  uploadId: string,
+  handle: (bytes: Uint8Array, filename: string) => Promise<T>,
+  maxBytes = MAX_FILE_BYTES,
+) {
   const upload = await db().upload.findFirst({
     where: { id: uploadId, adminId: userId },
     select: { filename: true, size: true, bytes: true },
@@ -197,6 +207,8 @@ export async function finishUploadFor<T>(userId: string, uploadId: string, handl
   if (!upload) throw notFound('That upload');
   const incoming = storage.incomingPath(uploadId);
   try {
+    // Refused before it is fetched into memory.
+    if (upload.size > maxBytes) throw new AppError(413, 'Cover pictures can be at most 5 MB.');
     const bytes = storage.usesStorage() ? await storage.getObject(incoming) : upload.bytes;
     if (!bytes || bytes.length !== upload.size) throw badRequest('The upload was incomplete. Try again.');
     return await handle(bytes, upload.filename);
@@ -216,18 +228,15 @@ export async function finishUpload(adminId: string, uploadId: string, bookId: st
   });
 }
 
-export async function setCover(adminId: string, bookId: string, bytes: Uint8Array) {
-  await requireGeneralBook(bookId);
-  if (bytes.length > MAX_COVER_BYTES) throw badRequest('Cover images can be at most 1 MB.');
-  const contentType = detectImageType(bytes);
-  if (!contentType) throw badRequest('Use a PNG, JPEG or WebP image.');
-  const data = { contentType, bytes: new Uint8Array(bytes) };
+/** Replaces the book's picture; the old one is overwritten, so nothing is left behind. */
+export async function saveCover(bookId: string, cover: PreparedCover) {
+  const data = { contentType: cover.contentType, bytes: cover.bytes };
   try {
     await db().$transaction([
       db().bookCover.upsert({ where: { bookId }, create: { bookId, ...data }, update: data, select: { id: true } }),
       db().book.update({
         where: { id: bookId },
-        data: { coverImage: `/api/covers/${bookId}?v=${Date.now()}` },
+        data: { coverImage: `/api/covers/${bookId}?v=${Date.now()}`, coverColour: cover.colour },
         select: { id: true },
       }),
     ]);
@@ -235,35 +244,88 @@ export async function setCover(adminId: string, bookId: string, bytes: Uint8Arra
     if (isUniqueViolation(error)) throw conflict('Try that again.');
     throw error;
   }
+}
+
+/** Back to the app's own design: the drawn cover for a starter book, a cloth binding for others. */
+export async function restoreDesign(bookId: string) {
+  const { slug } = await db().book.findUniqueOrThrow({ where: { id: bookId }, select: { slug: true } });
+  await db().$transaction([
+    db().bookCover.deleteMany({ where: { bookId } }),
+    db().book.update({
+      where: { id: bookId },
+      data: { coverImage: slug ? `/covers/${slug}.svg` : null, coverColour: null },
+      select: { id: true },
+    }),
+  ]);
+}
+
+/** An EPUB's own cover is used when none has been chosen. A bad one is simply left out. */
+async function applyEpubCover(bookId: string, bytes: Uint8Array) {
+  const book = await db().book.findUnique({ where: { id: bookId }, select: { coverImage: true } });
+  if (!book || book.coverImage) return;
+  try {
+    const picture = await epubCover(bytes);
+    if (picture) await saveCover(bookId, await prepareCover(picture));
+  } catch (error) {
+    logError('epub cover', error);
+  }
+}
+
+export async function setCover(adminId: string, bookId: string, bytes: Uint8Array) {
+  await requireGeneralBook(bookId);
+  await saveCover(bookId, await prepareCover(bytes));
   await audit(adminId, 'book.cover', bookId);
 }
 
-export const getCover = (bookId: string) =>
-  db().bookCover.findFirst({ where: { bookId, book: { clubId: null } }, select: { contentType: true, bytes: true } });
+/** A cover sent through the same direct upload as book files, because it can be up to 5 MB. */
+export async function finishCoverUpload(adminId: string, uploadId: string, bookId: string) {
+  await requireGeneralBook(bookId);
+  await finishUploadFor(adminId, uploadId, (bytes) => setCover(adminId, bookId, bytes), MAX_COVER_BYTES);
+}
 
-export async function listBooksForAdmin() {
+export async function resetCover(adminId: string, bookId: string) {
+  await requireGeneralBook(bookId);
+  await restoreDesign(bookId);
+  await audit(adminId, 'book.cover_designed', bookId);
+}
+
+export async function getCover(viewer: { id: string }, bookId: string) {
+  const { clubId } = await requireCoverAccess(viewer.id, bookId);
+  const cover = await db().bookCover.findUnique({ where: { bookId }, select: { contentType: true, bytes: true } });
+  return cover && { ...cover, private: clubId !== null };
+}
+
+/**
+ * The books in one page of search results. A private club's book shows its title and club, but no
+ * cover: only the club's members see that.
+ */
+export async function listBooksForAdmin(ids: string[]) {
   const [books, ratings] = await Promise.all([
     db().book.findMany({
-      where: { clubId: null },
-      orderBy: { title: 'asc' },
+      where: { id: { in: ids } },
       select: {
         id: true, title: true, author: true, coverImage: true, isActive: true, rightsBasis: true,
         genre: { select: { name: true } },
+        club: { select: { name: true } },
         file: { select: { fileType: true, size: true } },
         _count: { select: { assignments: true } },
       },
     }),
-    db().rating.groupBy({ by: ['bookId'], _avg: { stars: true }, _count: true }),
+    db().rating.groupBy({ by: ['bookId'], where: { bookId: { in: ids } }, _avg: { stars: true }, _count: true }),
   ]);
   const byBook = new Map(ratings.map((r) => [r.bookId, { average: r._avg.stars!, count: r._count }]));
-  return books.map((book) => ({ ...book, rating: byBook.get(book.id) ?? null }));
+  return books.map((book) => ({
+    ...book,
+    coverImage: book.club ? null : book.coverImage,
+    rating: book.club ? null : (byBook.get(book.id) ?? null),
+  }));
 }
 
 export async function getBookForAdmin(bookId: string) {
   const book = await db().book.findFirst({
     where: { id: bookId, clubId: null },
     select: {
-      id: true, title: true, author: true, genreId: true, description: true, coverImage: true, isActive: true,
+      id: true, title: true, author: true, genreId: true, description: true, coverImage: true, slug: true, isActive: true,
       readInApp: true, allowDownload: true, externalUrl: true, rightsBasis: true, rightsNote: true,
       file: { select: { fileType: true, filename: true, size: true } },
       _count: { select: { assignments: true, chapters: true } },

@@ -243,6 +243,8 @@ model Book {
   genre         Genre       @relation(fields: [genreId], references: [id])
   description   String
   coverImage    String?
+  /// The spine colour taken from an uploaded cover.
+  coverColour   String?
   isActive      Boolean     @default(true)
   readInApp     Boolean     @default(true)
   allowDownload Boolean     @default(true)

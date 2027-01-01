@@ -54,10 +54,10 @@ test('every page works at every width', async ({ browser }) => {
   for (const [name, url] of [
     ['admin', '/admin'], ['admin-books', '/admin/books'], ['admin-book-new', '/admin/books/new'],
     ['admin-book', `/admin/books/${pamphlet}`], ['admin-members', '/admin/members'], ['admin-groups', '/admin/groups'],
-    ['admin-reports', '/admin/reports'], ['admin-cycles', '/admin/cycles'],
+    ['admin-reports', '/admin/reports'], ['admin-audit', '/admin/audit'], ['admin-cycles', '/admin/cycles'],
   ] as const) await audit(admin, name, url, problems);
   await admin.goto('/admin/members');
-  await admin.getByRole('link', { name: /Ada/ }).click();
+  await admin.getByRole('link', { name: 'View Ada' }).click();
   await admin.waitForURL(/members\/.+/);
   await audit(admin, 'admin-member', admin.url(), problems);
   await admin.goto('/admin/groups');
@@ -111,7 +111,7 @@ test('every page works at every width', async ({ browser }) => {
 
   // A reset link: confirmed with a reason, and the member is told even after using it.
   await admin.goto('/admin/members');
-  await admin.getByRole('link', { name: /Ada/ }).click();
+  await admin.getByRole('link', { name: 'View Ada' }).click();
   await admin.waitForURL(/members\/.+/);
   await admin.getByRole('button', { name: 'Create password reset link' }).click();
   await admin.getByLabel('Reason for the link').fill('Ada asked for help signing in.');

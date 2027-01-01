@@ -14,7 +14,7 @@ export default async function NewBookPage() {
       <BookForm
         genres={genres}
         initial={{
-          title: '', author: '', genreId: genres[0]?.id ?? '', description: '', coverUrl: '', externalUrl: '',
+          title: '', author: '', genreId: genres[0]?.id ?? '', description: '', coverUrl: '', coverImage: null, slug: null, externalUrl: '',
           readInApp: true, allowDownload: true, rightsBasis: 'no_file', rightsNote: '',
         }}
       />

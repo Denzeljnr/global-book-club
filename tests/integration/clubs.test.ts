@@ -14,7 +14,8 @@ import { deleteMessage, listMessages, listTaggable, reportMessage, sendMessage, 
 import { getDashboard, listDiscussions } from '@/server/services/dashboard';
 import { getBookFile, openReader } from '@/server/services/reading';
 import { reportBook, removeBookForViolation, openForModeration, dismissBookReports } from '@/server/services/moderation';
-import { dismissReport, getMember, listGroups, listReports, overview, setSuspended } from '@/server/services/admin';
+import { dismissReport, getMember, listReports, overview, setSuspended } from '@/server/services/admin';
+import { findGroups } from '@/server/services/search';
 import { getClubPage } from '@/server/services/club-view';
 import { setGeneralClub } from '@/server/services/onboarding';
 import { topicFor } from '@/server/adapters/realtime';
@@ -145,7 +146,7 @@ describe('one club cannot reach another', () => {
 
   it('shows the owner no private chats, and only the reported message', async () => {
     const { owner, memberB, hostB, a, b } = await twoClubs();
-    expect(await listGroups()).toEqual([]);
+    expect((await findGroups('', '', '', 'newest', 1)).total).toBe(0);
     expect((await getMember(memberB.id)).assignments).toEqual([]);
     expect((await overview()).activeGroups).toBe(0);
     await sendMessage(hostB, b.groupId, say('unreported words'));

@@ -10,6 +10,10 @@ import { Page } from '@/components/Page';
 import { ReportBook } from '@/components/ReportBook';
 import { Bookshelf } from '@/components/Bookshelf';
 import { NewBook } from '@/components/NewBook';
+import { ListFilters } from '@/components/ListFilters';
+import { Pager } from '@/components/Pager';
+import { matches, oneOf, pageNumber, param, slicePage, type Params } from '@/lib/list';
+import { searchText } from '@/lib/search-text';
 import { CLUB_COLOURS, CLUB_EMBLEMS } from '@/lib/clubs';
 import { plural } from '@/lib/plural';
 import { requireUser } from '@/lib/server-user';
@@ -24,7 +28,7 @@ export const metadata: Metadata = { title: 'Club' };
 const date = (value: Date) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(value);
 const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
 
-export default async function ClubPage({ params }: { params: Promise<{ clubId: string }> }) {
+export default async function ClubPage({ params, searchParams }: { params: Promise<{ clubId: string }>; searchParams: Promise<Params> }) {
   const user = await requireUser();
   const id = z.uuid().safeParse((await params).clubId);
   if (!id.success) notFound();
@@ -38,6 +42,19 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
     (await db().rating.findMany({ where: { userId: user.id }, select: { bookId: true, stars: true } })).map((r) => [r.bookId, r.stars]),
   );
   const today = new Date().toISOString().slice(0, 10);
+
+  // Hosts can search their own members and books. The lists were gathered for this club only.
+  const query = await searchParams;
+  const mq = host ? await searchText(query, 'm') : '';
+  const bq = host ? await searchText(query, 'b') : '';
+  const msort = oneOf(param(query, 'msort'), ['name', 'newest']);
+  const bsort = oneOf(param(query, 'bsort'), ['title', 'newest']);
+  const found = members.filter((m) => matches(mq, m.name));
+  if (msort === 'newest') found.sort((a, b) => b.joinedAt.getTime() - a.joinedAt.getTime());
+  const people = host ? slicePage(found, pageNumber(query, 'm')) : { rows: members, total: members.length, page: 1 };
+  const uploads = (host?.books ?? []).filter((b) => matches(bq, b.title, b.author));
+  if (bsort === 'newest') uploads.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  const shelf = slicePage(uploads, pageNumber(query, 'b'));
 
   return (
     <Page>
@@ -124,6 +141,7 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
             bookId: read.book.id,
             title: read.book.title,
             coverImage: read.book.coverImage,
+            coverColour: read.book.coverColour,
             note: `${read.book.author}, finished ${date(read.endsAt)}`,
             stars: stars.get(read.book.id) ?? null,
             groupId: read.groupId,
@@ -155,16 +173,29 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
               {mb(host.usedBytes)} of {host.limits.storageMb} MB used
               {host.limits.books !== null ? `, ${host.books.length} of ${host.limits.books} books` : ''}. The starter library does not count.
             </p>
+            {host.books.length ? (
+              <div className="mt-3 max-w-2xl">
+                <ListFilters prefix="b" search="Search your books" q={bq} choices={[{ name: 'sort', label: 'Sort books by', value: bsort, options: [['title', 'Title'], ['newest', 'Newest first']] }]} />
+                <Pager total={shelf.total} page={shelf.page} params={query} prefix="b" noun="book" />
+                {!shelf.total ? <p>No book matches. Try part of the title or author.</p> : null}
+              </div>
+            ) : null}
             <ul className="mt-2 max-w-2xl divide-y divide-rule">
-              {host.books.map((book) => (
+              {shelf.rows.map((book) => (
                 <li key={book.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span>
-                    <strong>{book.title}</strong>, {book.author}
-                    {book.hiddenAt ? ' (hidden for review)' : book.isActive ? '' : ' (withdrawn)'}
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span className="w-10 flex-none"><Cover book={book} /></span>
+                    <span className="[overflow-wrap:anywhere]">
+                      <strong>{book.title}</strong>, {book.author}
+                      {book.hiddenAt ? ' (hidden for review)' : book.isActive ? '' : ' (withdrawn)'}
+                    </span>
                   </span>
+                  <span className="flex flex-wrap items-start gap-2">
+                  <Link href={`/clubs/${club.id}/books/${book.id}`} className="linkish">Edit<span className="sr-only"> {book.title}</span></Link>
                   {book.isActive ? (
                     <ActionButton action={url} body={{ action: 'remove_book', bookId: book.id }} label={book._count.groups ? 'Withdraw' : 'Delete'} confirm={`${book._count.groups ? 'Withdraw' : 'Delete'} “${book.title}”?`} quiet />
                   ) : null}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -180,8 +211,15 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
 
       <section className="section" aria-labelledby="members-heading">
         <h2 id="members-heading">Members</h2>
+        {host ? (
+          <div className="mt-3 max-w-2xl">
+            <ListFilters prefix="m" search="Search members" q={mq} choices={[{ name: 'sort', label: 'Sort members by', value: msort, options: [['name', 'Name'], ['newest', 'Newest first']] }]} />
+            <Pager total={people.total} page={people.page} params={query} prefix="m" noun="member" />
+            {!people.total ? <p>No member matches. Try a shorter part of the name.</p> : null}
+          </div>
+        ) : null}
         <ul className="mt-2 max-w-2xl divide-y divide-rule">
-          {members.map((member) => (
+          {people.rows.map((member) => (
             <li key={member.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span className="[overflow-wrap:anywhere]">{member.name}{member.id === club.hostId ? ' (Host)' : ''}</span>
               {host && member.id !== user.id ? (

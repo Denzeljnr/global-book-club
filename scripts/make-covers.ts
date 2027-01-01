@@ -126,4 +126,7 @@ for (const book of books) {
 `;
   await writeFile(path.join(root, 'public', 'covers', `${book.slug}.svg`), svg);
 }
+// The shelf takes each spine's colour from its cover.
+const spines = Object.fromEntries(books.map((b) => [`/covers/${b.slug}.svg`, CLOTH[b.genre]![books.filter((o) => o.genre === b.genre).indexOf(b) % 3]!]).sort());
+await writeFile(path.join(root, 'src', 'lib', 'cover-colours.json'), `${JSON.stringify(spines, null, 2)}\n`);
 console.log(`${books.length} covers written`);

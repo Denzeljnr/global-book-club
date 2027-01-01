@@ -29,14 +29,14 @@ export async function reportBook(user: Pick<SessionUser, 'id' | 'role'>, bookId:
   }
 }
 
-export function listBookReports() {
+export function listBookReports(ids?: string[]) {
   return db().bookReport.findMany({
-    where: { status: 'open' },
+    where: ids ? { id: { in: ids } } : { status: 'open' },
     orderBy: { createdAt: 'asc' },
     select: {
-      id: true, reason: true, createdAt: true,
+      id: true, reason: true, createdAt: true, status: true,
       reporter: { select: { name: true } },
-      book: { select: { id: true, title: true, author: true, hiddenAt: true, club: { select: { name: true } } } },
+      book: { select: { id: true, title: true, author: true, coverImage: true, hiddenAt: true, club: { select: { name: true } } } },
     },
   });
 }
@@ -73,8 +73,9 @@ export async function removeBookForViolation(adminId: string, bookId: string) {
     if (hash) await tx.blockedFile.upsert({ where: { sha256: hash }, create: { sha256: hash }, update: {} });
     await tx.bookFile.deleteMany({ where: { bookId } });
     await tx.bookChapter.deleteMany({ where: { bookId } });
+    await tx.bookCover.deleteMany({ where: { bookId } });
     await tx.messageQuote.updateMany({ where: { bookId }, data: { missing: true } });
-    await tx.book.update({ where: { id: bookId }, data: { removedAt: now, hiddenAt: now, isActive: false } });
+    await tx.book.update({ where: { id: bookId }, data: { removedAt: now, hiddenAt: now, isActive: false, coverImage: null, coverColour: null } });
     await tx.bookReport.updateMany({ where: { bookId, status: 'open' }, data: { status: 'upheld' } });
     if (book.clubId) await tx.club.update({ where: { id: book.clubId }, data: { strikeAt: now } });
     await audit(adminId, 'book.remove_violation', bookId, tx);
@@ -91,4 +92,15 @@ export async function openForModeration(adminId: string, bookId: string): Promis
   const filename = safeFilename(book.title, file.fileType);
   if (file.storagePath) return { url: await storage.signedDownload(file.storagePath, filename) };
   return { bytes: file.bytes!, contentType: MIME[file.fileType], filename };
+}
+
+/** The owner's look at a club book's cover, to check a report. Logged like opening the file. */
+export async function openCoverForModeration(adminId: string, bookId: string) {
+  const cover = await db().bookCover.findFirst({
+    where: { bookId, book: { clubId: { not: null } } },
+    select: { contentType: true, bytes: true },
+  });
+  if (!cover) throw notFound('That cover');
+  await audit(adminId, 'book.moderate_cover', bookId);
+  return cover;
 }

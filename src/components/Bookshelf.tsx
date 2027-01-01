@@ -11,6 +11,7 @@ export type ShelfBook = {
   bookId: string;
   title: string;
   coverImage: string | null;
+  coverColour: string | null;
   note: string;
   stars: number | null;
   /** Null when this reader was not given the book. */
@@ -30,7 +31,7 @@ export function Bookshelf({ books, empty }: { books: ShelfBook[]; empty: string 
       <ul className="bookshelf" aria-label="Finished books">
         {books.map((b) => (
           <li key={b.key}>
-            <button type="button" className="spine" style={spineStyle(b.title)} aria-pressed={b.key === book!.key} title={b.title} onClick={() => setChosen(b.key)}>
+            <button type="button" className="spine" style={spineStyle(b.title, b)} aria-pressed={b.key === book!.key} title={b.title} onClick={() => setChosen(b.key)}>
               {b.title}
             </button>
           </li>

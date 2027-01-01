@@ -5,7 +5,9 @@ import { AppError, badRequest, conflict, notFound } from '../errors';
 import { realtime } from '../adapters/realtime';
 import { requireHost } from './access';
 import { withCycleLock } from './cycles';
-import { attachFile, finishUploadFor, startUpload } from './books';
+import { attachFile, finishUploadFor, saveCover, startUpload, restoreDesign } from './books';
+import { prepareCover } from '../books/cover';
+import { MAX_COVER_BYTES } from '../books/limits';
 import { limitsFor } from '@/lib/clubs';
 
 const day = z.iso.date('Choose a date.');
@@ -129,8 +131,14 @@ export async function ensureClubReads(now = new Date(), clubIds?: string[]) {
 
 // ---- The Host's own books ----
 
-const clubBytes = async (clubId: string) =>
-  (await db().bookFile.aggregate({ where: { book: { clubId } }, _sum: { size: true } }))._sum.size ?? 0;
+/** What a club's uploads take up: book files and their cover pictures. */
+export async function clubBytes(clubId: string) {
+  const files = (await db().bookFile.aggregate({ where: { book: { clubId } }, _sum: { size: true } }))._sum.size ?? 0;
+  const [covers] = await db().$queryRaw<{ size: number }[]>`
+    SELECT COALESCE(SUM(octet_length(c."bytes")), 0)::int AS size
+    FROM app."BookCover" c JOIN app."Book" b ON b."id" = c."bookId" WHERE b."clubId" = ${clubId}`;
+  return files + covers!.size;
+}
 
 async function checkRoom(userId: string, clubId: string, size: number) {
   const club = await requireHost(userId, clubId);
@@ -206,4 +214,56 @@ export async function removeClubBook(userId: string, clubId: string, bookId: str
   if (!book) throw notFound('That book');
   if (book._count.groups) await db().book.update({ where: { id: bookId }, data: { isActive: false } });
   else await removeUnusedBook(bookId);
+}
+
+/** One of this club's own books, for its Host. */
+export async function hostBook(userId: string, clubId: string, bookId: string) {
+  await requireHost(userId, clubId);
+  const book = await db().book.findFirst({
+    where: { id: bookId, clubId, removedAt: null },
+    select: { id: true, title: true, author: true, genreId: true, description: true, coverImage: true },
+  });
+  if (!book) throw notFound('That book');
+  return book;
+}
+
+async function editableBook(userId: string, clubId: string, bookId: string) {
+  const club = await requireHost(userId, clubId);
+  if (club.status !== 'active') throw conflict('Books cannot be changed while the club is not active.');
+  await hostBook(userId, clubId, bookId);
+  return club;
+}
+
+export async function editClubBook(userId: string, clubId: string, bookId: string, input: z.infer<typeof clubBookSchema>) {
+  await editableBook(userId, clubId, bookId);
+  const { title, author, genreId, description } = input;
+  await db().book.update({ where: { id: bookId }, data: { title, author, genreId, description }, select: { id: true } });
+}
+
+export async function startClubCoverUpload(userId: string, clubId: string, bookId: string, filename: string, size: number) {
+  await editableBook(userId, clubId, bookId);
+  if (size > MAX_COVER_BYTES) throw new AppError(413, 'Cover pictures can be at most 5 MB.');
+  return startUpload(userId, filename, size, '/api/uploads');
+}
+
+export async function finishClubCover(userId: string, clubId: string, bookId: string, uploadId: string) {
+  const club = await editableBook(userId, clubId, bookId);
+  await finishUploadFor(
+    userId,
+    uploadId,
+    async (bytes) => {
+      const cover = await prepareCover(bytes);
+      const old = (await db().bookCover.findUnique({ where: { bookId }, select: { bytes: true } }))?.bytes.length ?? 0;
+      if ((await clubBytes(clubId)) - old + cover.bytes.length > limitsFor(club).storageBytes) {
+        throw new AppError(413, `This would go over the club's ${limitsFor(club).storageMb} MB for uploads.`, 'over_limit');
+      }
+      await saveCover(bookId, cover);
+    },
+    MAX_COVER_BYTES,
+  );
+}
+
+export async function resetClubCover(userId: string, clubId: string, bookId: string) {
+  await editableBook(userId, clubId, bookId);
+  await restoreDesign(bookId);
 }

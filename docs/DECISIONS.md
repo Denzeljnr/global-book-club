@@ -50,3 +50,10 @@ on disk was not changed, so where it mentions Render, Neon or `render.yaml`, thi
 - A PDF that is password protected is refused, because it cannot be checked for scripts or attached files.
 - Removing someone changes the club's live channel name; others still connected catch up by the 10-second check until they reload.
 - The one-active-read index was replaced by two (general, and one per club): the only non-additive step in the migration.
+
+## Covers and search
+
+- Covers are re-encoded to a 600x900 WebP with `sharp` (dropping photo data) and kept in `app."BookCover"`, not in Storage, so replacing one leaves nothing behind. They are uploaded the same way as book files, because Vercel refuses bodies over 4.5 MB.
+- A club book's cover is served only to that club's members. The owner can view one through the logged moderation route.
+- Search ignores capitals and accents through `app.fold()`; no database extension is used. Matching part of a word scans the table, which takes milliseconds at 5,000 members.
+- Text containing `@` is searched through a short-lived cookie, never the page address. No search reads message text.

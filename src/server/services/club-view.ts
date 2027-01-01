@@ -2,7 +2,7 @@
 import { db } from '../db';
 import { env } from '../env';
 import { requireClub } from './access';
-import { choosableBooks, ensureClubReads } from './club-reads';
+import { choosableBooks, clubBytes, ensureClubReads } from './club-reads';
 import { availability } from './reading';
 import { unreadCount, wasMentioned } from './chat';
 import { limitsFor } from '@/lib/clubs';
@@ -26,7 +26,7 @@ export async function getClubPage(userId: string, clubId: string) {
             assignments: { where: { userId }, select: { id: true } },
             book: {
               select: {
-                id: true, title: true, author: true, coverImage: true, description: true, readInApp: true,
+                id: true, title: true, author: true, coverImage: true, coverColour: true, description: true, readInApp: true,
                 allowDownload: true, rightsBasis: true, hiddenAt: true, file: { select: { fileType: true } },
               },
             },
@@ -37,7 +37,7 @@ export async function getClubPage(userId: string, clubId: string) {
     db().user.findMany({
       where: { clubs: { some: { clubId, status: 'active' } } },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true },
+      select: { id: true, name: true, clubs: { where: { clubId }, select: { joinedAt: true } } },
     }),
     db().clubMember.count({ where: { clubId, status: 'active' } }),
   ]);
@@ -71,7 +71,7 @@ export async function getClubPage(userId: string, clubId: string) {
         books: await db().book.findMany({
           where: { clubId, removedAt: null },
           orderBy: { title: 'asc' },
-          select: { id: true, title: true, author: true, isActive: true, hiddenAt: true, _count: { select: { groups: true } } },
+          select: { id: true, title: true, author: true, isActive: true, hiddenAt: true, coverImage: true, createdAt: true, _count: { select: { groups: true } } },
         }),
         removed: await db().user.findMany({
           where: { clubs: { some: { clubId, status: 'removed' } } },
@@ -80,7 +80,7 @@ export async function getClubPage(userId: string, clubId: string) {
         genres: await db().genre.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
         warnings: await db().hostWarning.findMany({ where: { clubId }, orderBy: { createdAt: 'desc' }, take: 10 }),
         limits: limitsFor(club),
-        usedBytes: (await db().bookFile.aggregate({ where: { book: { clubId } }, _sum: { size: true } }))._sum.size ?? 0,
+        usedBytes: await clubBytes(clubId),
       }
     : null;
 
@@ -91,7 +91,7 @@ export async function getClubPage(userId: string, clubId: string) {
     },
     isHost,
     memberCount,
-    members,
+    members: members.map(({ clubs, ...member }) => ({ ...member, joinedAt: clubs[0]!.joinedAt })),
     current: reads.find((r) => r.active) ?? null,
     history: reads.filter((r) => !r.active),
     host,

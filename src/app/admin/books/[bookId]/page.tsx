@@ -35,7 +35,7 @@ export default async function EditBookPage({ params }: { params: Promise<{ bookI
         genres={genres}
         initial={{
           id: book.id, title: book.title, author: book.author, genreId: book.genreId, description: book.description,
-          coverUrl: book.coverImage?.startsWith('https://') ? book.coverImage : '', externalUrl: book.externalUrl ?? '',
+          coverUrl: book.coverImage?.startsWith('https://') ? book.coverImage : '', externalUrl: book.externalUrl ?? '', coverImage: book.coverImage, slug: book.slug,
           readInApp: book.readInApp, allowDownload: book.allowDownload, rightsBasis: book.rightsBasis,
           rightsNote: book.rightsNote ?? '',
         }}

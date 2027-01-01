@@ -2,6 +2,12 @@ import type { Metadata } from 'next';
 import { ActionButton } from '@/components/ActionButton';
 import { AdminPage } from '@/components/AdminPage';
 import { ApiForm, Field } from '@/components/Form';
+import { ListFilters } from '@/components/ListFilters';
+import { Pager } from '@/components/Pager';
+import { oneOf, pageNumber, param, type Params } from '@/lib/list';
+import { searchText } from '@/lib/search-text';
+import { clubBytes } from '@/server/services/club-reads';
+import { CLUB_SORT, CLUB_STATUS, findClubs, inOrder } from '@/server/services/search';
 import { limitsFor } from '@/lib/clubs';
 import { plural } from '@/lib/plural';
 import { requireAdmin } from '@/lib/server-user';
@@ -13,30 +19,46 @@ export const metadata: Metadata = { title: 'Clubs' };
 
 const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
 
-export default async function AdminClubsPage() {
+export default async function AdminClubsPage({ searchParams }: { searchParams: Promise<Params> }) {
   await requireAdmin();
+  const params = await searchParams;
+  const q = await searchText(params);
+  const status = oneOf(param(params, 'status'), CLUB_STATUS);
+  const sort = oneOf(param(params, 'sort'), CLUB_SORT);
+  const found = await findClubs(q, status, sort, pageNumber(params));
   // Only what is needed to run the site: no chats, and members' names only for choosing a new Host.
   const [clubs, settings, storage] = await Promise.all([
     db().club.findMany({
-      where: { status: { in: ['pending', 'active', 'paused'] } },
-      orderBy: { createdAt: 'asc' },
+      where: { id: { in: found.rows.map((r) => r.id) } },
       include: {
         host: { select: { name: true, email: true } },
         members: { where: { status: 'active' }, select: { user: { select: { id: true, name: true } } } },
-        books: { where: { removedAt: null }, orderBy: { title: 'asc' }, select: { id: true, title: true, file: { select: { size: true } } } },
+        books: { where: { removedAt: null }, orderBy: { title: 'asc' }, select: { id: true, title: true, coverImage: true } },
       },
     }),
     getSettings(),
     storageUse(),
   ]);
-  const pending = clubs.filter((c) => c.status === 'pending');
-  const open = clubs.filter((c) => c.status !== 'pending');
+  const listed = inOrder(found.rows, clubs);
+  const pending = listed.filter((c) => c.status === 'pending');
+  const open = listed.filter((c) => c.status !== 'pending');
+  const used = new Map(await Promise.all(listed.map(async (c) => [c.id, await clubBytes(c.id)] as const)));
   return (
     <AdminPage title="Clubs">
       <p className={storage.warn ? 'notice notice-error mb-4' : 'hint mb-4'}>
         Storage: {mb(storage.used)} MB of 1024 MB ({storage.percent}%).
         {storage.full ? ' Uploads are stopped.' : storage.warn ? ' Uploads stop at 90%.' : ''}
       </p>
+      <ListFilters
+        search="Search by club or Host name"
+        q={q}
+        choices={[
+          { name: 'status', label: 'Show', value: status, options: [['open', 'All open clubs'], ['pending', 'Waiting'], ['active', 'Active'], ['paused', 'Paused'], ['closed', 'Closed']] },
+          { name: 'sort', label: 'Sort by', value: sort, options: [['oldest', 'Oldest first'], ['newest', 'Newest first'], ['name', 'Name']] },
+        ]}
+      />
+      <Pager total={found.total} page={found.page} params={params} noun="club" />
+      {!found.total && (q || status !== 'open') ? <p className="mb-4">No club matches. Try another name, or clear the filters.</p> : null}
       <div className="flex max-w-2xl flex-col gap-8">
         <section aria-labelledby="applications">
           <h2 id="applications">Applications</h2>
@@ -56,7 +78,7 @@ export default async function AdminClubsPage() {
               {pending.map((club) => (
                 <li key={club.id} className="sheet">
                   <h3 className="[overflow-wrap:anywhere]">{club.name}</h3>
-                  <p className="hint">Asked by {club.host?.name} ({club.host?.email})</p>
+                  <p className="hint">Asked by {club.host?.name} ({club.host?.email}). {plural(club.members.length, 'member')}, {mb(used.get(club.id)!)} MB used.</p>
                   <p className="my-2 [overflow-wrap:anywhere]">{club.description}</p>
                   <div className="flex flex-col gap-3">
                     <ActionButton action={`/api/admin/clubs/${club.id}`} body={{ action: 'approve' }} label="Approve" />
@@ -68,7 +90,7 @@ export default async function AdminClubsPage() {
               ))}
             </ul>
           ) : (
-            <p>No applications are waiting.</p>
+            <p>{q || status !== 'open' ? 'No applications among these results.' : 'No applications are waiting.'}</p>
           )}
         </section>
 
@@ -79,14 +101,14 @@ export default async function AdminClubsPage() {
             {open.map((club) => {
               const limits = limitsFor(club);
               const url = `/api/admin/clubs/${club.id}`;
-              const used = club.books.reduce((sum, b) => sum + (b.file?.size ?? 0), 0);
               return (
                 <li key={club.id} className="sheet">
                   <h3 className="[overflow-wrap:anywhere]">{club.name}</h3>
                   <p className="hint">
-                    Host: {club.host?.name ?? 'none'}. {plural(club.members.length, 'member')}, {mb(used)} MB of uploads.
-                    {club.status === 'paused' ? ' Paused.' : ''}
+                    Host: {club.host?.name ?? 'none'}. {plural(club.members.length, 'member')}, {mb(used.get(club.id)!)} MB of uploads.
+                    {club.status === 'paused' ? ' Paused.' : club.status === 'closed' ? ' Closed.' : ''}
                   </p>
+                  {club.status === 'closed' ? null : (
                   <details>
                     <summary className="linkish">Manage<span className="sr-only"> {club.name}</span></summary>
                     <div className="mt-2 flex flex-col gap-4">
@@ -96,6 +118,7 @@ export default async function AdminClubsPage() {
                             <li key={book.id} className="flex flex-wrap items-start justify-between gap-2 py-2">
                               <span>{book.title}</span>
                               <span className="flex flex-wrap items-start gap-2">
+                                {book.coverImage ? <a href={`/api/admin/books/${book.id}/open?part=cover`} className="linkish" target="_blank" rel="noreferrer">View cover (logged)</a> : null}
                                 <a href={`/api/admin/books/${book.id}/open`} className="linkish" download>Open for moderation (logged)</a>
                                 <ActionButton action={`/api/admin/books/${book.id}/review`} body={{ action: 'remove' }} label="Remove book" confirm={`Remove “${book.title}” for breaking the rules? The same file will be blocked for good.`} danger />
                               </span>
@@ -127,6 +150,7 @@ export default async function AdminClubsPage() {
                       <ActionButton action={url} body={{ action: 'close' }} label="Close club" confirm="Close this club for good? Nobody will be able to open it again." danger />
                     </div>
                   </details>
+                  )}
                 </li>
               );
             })}

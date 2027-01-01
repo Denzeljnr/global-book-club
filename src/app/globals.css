@@ -228,3 +228,20 @@
     .bookcase .bookshelf > li.spare { display: none; }
   }
 }
+
+@layer components {
+  .cover-field { border: 1px solid var(--color-rule); border-radius: 6px; padding: .8rem; min-width: 0; }
+  .cover-field > legend { padding-inline: .3rem; font-family: var(--font-serif, serif); font-size: 1.15rem; font-weight: 600; }
+  .drop { display: flex; flex-direction: column; gap: .5rem; min-width: 0; border: 1px dashed transparent; border-radius: 4px; }
+  .drop-over { border-color: var(--color-forest); background: var(--color-leaf); }
+}
+
+@layer components {
+  .filters { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); align-items: end; }
+  .filters > .field { min-width: 0; }
+  .filters-search { grid-column: 1 / -1; max-width: 32rem; }
+  /* A table where there is room, cards on a phone. */
+  .records { width: 100%; border-collapse: collapse; }
+  .records :is(th, td) { text-align: left; padding: .5rem .6rem; border-top: 1px solid var(--color-rule); overflow-wrap: anywhere; vertical-align: middle; }
+  .records th { font-size: .9rem; color: var(--color-muted); }
+}

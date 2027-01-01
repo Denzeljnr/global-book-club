@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
@@ -227,7 +228,10 @@ describe('admin uploads', () => {
     const admin = await createMember({ role: 'admin' });
     const [book] = await createBooks('poetry', 1);
     await expect(setCover(admin.id, book!.id, Buffer.from('<svg onload="x"/>'))).rejects.toThrow(/PNG/);
-    await setCover(admin.id, book!.id, Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
+    // The first bytes of a PNG are not enough any more: the picture has to open.
+    await expect(setCover(admin.id, book!.id, Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]))).rejects.toThrow(/PNG/);
+    const png = await sharp({ create: { width: 40, height: 60, channels: 3, background: '#224466' } }).png().toBuffer();
+    await setCover(admin.id, book!.id, png);
     expect((await db().book.findUniqueOrThrow({ where: { id: book!.id } })).coverImage).toContain(`/api/covers/${book!.id}`);
   });
 });

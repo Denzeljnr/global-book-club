@@ -22,4 +22,9 @@ The copy of `PROMPT.md` on disk still says Render + Neon; see `docs/DECISIONS.md
 - [x] Part A2: discuss a passage
 - [x] Part B: private clubs
 - [x] Part C: design, evening mode, bookshelf, covers, previews, installable
-- [ ] Finish: security and correctness review, report
+- [x] Finish: security and correctness review, report
+
+## Covers and search (requested after launch)
+
+- [x] Part 1: cover uploads, EPUB and PDF covers, private club covers, spine colours
+- [x] Part 2: search, filters and pages for the admin, Hosts and members; audit log screen

@@ -158,3 +158,20 @@ export async function parseEpub(bytes: Uint8Array): Promise<Chapter[]> {
 function decodeEntities(value: string): string {
   return DomUtils.textContent(parseDocument(value)).slice(0, 200);
 }
+
+/** The picture an EPUB names as its cover, if it has one. */
+export async function epubCover(bytes: Uint8Array): Promise<Buffer | null> {
+  const zip = await openZip(bytes);
+  const xml = async (name: string) => parseDocument((await zip.read(name)).toString('utf8'), { xmlMode: true });
+  const opfPath = byName(await xml('META-INF/container.xml'), 'rootfile')[0]?.attribs['full-path'];
+  if (!opfPath) return null;
+  const opf = await xml(opfPath);
+  const items = byName(opf, 'item');
+  // EPUB 3 marks the item; EPUB 2 names it in the metadata.
+  const named = byName(opf, 'meta').find((meta) => meta.attribs.name === 'cover')?.attribs.content;
+  const item =
+    items.find((i) => i.attribs.properties?.split(/\s+/).includes('cover-image')) ??
+    items.find((i) => i.attribs.id === named && i.attribs['media-type']?.startsWith('image/'));
+  const target = item && resolve(opfPath, item.attribs.href ?? '');
+  return target && zip.has(target.file) ? zip.read(target.file) : null;
+}
