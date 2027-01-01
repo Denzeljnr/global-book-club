@@ -12,11 +12,15 @@ const config: NextConfig = {
   headers: async () => [{ source: '/:path*', headers: securityHeaders }],
   poweredByHeader: false,
   reactStrictMode: true,
-  serverExternalPackages: ['@node-rs/argon2', 'pg'],
+  serverExternalPackages: ['@node-rs/argon2', 'pg', 'pdfjs-dist'],
   devIndicators: false,
   agentRules: false,
   // The database certificate is read at run time.
-  outputFileTracingIncludes: { '/*': ['./certs/**'] },
+  outputFileTracingIncludes: {
+    '/*': ['./certs/**'],
+    // PDF text is read on the server; the worker is loaded by name.
+    '/api/**': ['./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs'],
+  },
   outputFileTracingExcludes: { '/*': ['./.data/**', './seed/books/**'] },
 };
 

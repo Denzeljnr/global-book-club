@@ -145,6 +145,7 @@ model Book {
   assignments Assignment[]
   progress    ReadingProgress[]
   ratings     Rating[]
+  quotes      MessageQuote[]
 
   @@index([genreId, isActive])
 
@@ -285,6 +286,7 @@ model Message {
 
   reports  MessageReport[]
   mentions MessageMention[]
+  quote    MessageQuote?
 
   replyToId String?
   replyTo   Message?  @relation("Replies", fields: [replyToId], references: [id], onDelete: SetNull)
@@ -295,6 +297,27 @@ model Message {
   @@index([groupId, createdAt, id])
   @@index([groupId, updatedAt])
 
+  @@schema("app")
+}
+
+/// A passage of the book attached to a message, kept so it can be found again.
+model MessageQuote {
+  messageId    String  @id
+  message      Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  bookId       String
+  book         Book    @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  text         String
+  /// EPUB and TXT: chapter number and name. PDF: page.
+  chapter      Int?
+  chapterTitle String?
+  page         Int?
+  /// Characters before the passage, not counting white space.
+  start        Int
+  length       Int
+  fraction     Float
+  missing      Boolean @default(false)
+
+  @@index([bookId])
   @@schema("app")
 }
 

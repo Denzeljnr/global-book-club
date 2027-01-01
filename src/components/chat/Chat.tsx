@@ -4,14 +4,24 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { MessageDto } from '@/server/services/chat';
 import { Bubble } from './Bubble';
 import { Composer } from './Composer';
-import { useMessages } from './useMessages';
+import { useMessages, type SelectedQuote } from './useMessages';
 
 const day = (iso: string) =>
   new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso));
 
 const STATUS = { connecting: 'Connecting…', live: 'Connected', offline: 'Connection lost. Reconnecting…' };
 
-export function Chat({ groupId, isAdmin, className = '' }: { groupId: string; isAdmin: boolean; className?: string }) {
+export type ChatExtras = {
+  /** A passage waiting to be sent. */
+  quote?: SelectedQuote | null;
+  onQuoteDone?: () => void;
+  /** The reader's own current place, fresher than the saved one. */
+  position?: string | null;
+  /** Absent where there is no reader to go to (the admin panel). */
+  onGoToPassage?: (message: MessageDto) => void;
+};
+
+export function Chat({ groupId, isAdmin, className = '', quote, onQuoteDone, position, onGoToPassage }: { groupId: string; isAdmin: boolean; className?: string } & ChatExtras) {
   const chat = useMessages(groupId);
   const [replyingTo, setReplyingTo] = useState<MessageDto | null>(null);
   const [target, setTarget] = useState<string | null>(null);
@@ -129,12 +139,15 @@ export function Chat({ groupId, isAdmin, className = '' }: { groupId: string; is
                 onReply={setReplyingTo}
                 onJump={(id) => void jump(id)}
                 onChanged={() => void chat.sync()}
+                position={position ?? chat.position}
+                onGoToPassage={onGoToPassage}
               />,
             ];
           })}
           {chat.pending.map((p) => (
             <li key={p.clientId} className="max-w-[92%] self-end rounded-md border border-dashed border-rule bg-white px-3 py-2">
               {p.replyTo ? <p className="reply-quote">{p.replyTo.author ?? 'Former member'}: {p.replyTo.quote}</p> : null}
+              {p.quote ? <blockquote className="passage-quote">{p.quote.text}</blockquote> : null}
               <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{p.content}</p>
               {p.failed ? (
                 <div role="alert" className="text-sm text-rust">
@@ -162,9 +175,12 @@ export function Chat({ groupId, isAdmin, className = '' }: { groupId: string; is
           groupId={groupId}
           replyingTo={replyingTo}
           onCancelReply={() => setReplyingTo(null)}
+          quote={quote}
+          onCancelQuote={onQuoteDone}
           onSend={(draft) => {
             atBottom.current = true;
             setReplyingTo(null);
+            if (draft.quote) onQuoteDone?.();
             void chat.send(draft);
           }}
         />

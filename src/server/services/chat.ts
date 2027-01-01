@@ -6,6 +6,8 @@ import type { SessionUser } from '../auth/session';
 import { requireGroup } from './access';
 import { audit } from './audit';
 import { rateLimit } from './rate-limit';
+import { quoteSchema, resolveQuote, toQuote } from './passages';
+import type { Quote } from '@/lib/passage';
 
 type Viewer = Pick<SessionUser, 'id' | 'role'>;
 
@@ -13,12 +15,14 @@ export const PAGE_SIZE = 30;
 export const SEND_LIMIT = { count: 10, seconds: 10 };
 
 export const sendSchema = z.object({
-  content: z.string().trim().min(1, 'Write a message first.').max(2000, 'Messages can be up to 2,000 characters.'),
+  content: z.string().trim().max(2000, 'Messages can be up to 2,000 characters.'),
+  /** A passage from the book; with one, the comment is optional. */
+  quote: quoteSchema.optional(),
   isSpoiler: z.boolean().default(false),
   clientId: z.uuid(),
   replyToId: z.uuid().optional(),
   mentions: z.array(z.uuid()).max(20).optional(),
-});
+}).refine((v) => v.content || v.quote, { message: 'Write a message first.' });
 
 const QUOTE_LENGTH = 120;
 
@@ -26,6 +30,7 @@ const fields = {
   id: true, content: true, isSpoiler: true, clientId: true, createdAt: true, updatedAt: true, deletedAt: true,
   user: { select: { id: true, name: true } },
   mentions: { select: { userId: true, label: true } },
+  quote: true,
   replyTo: { select: { id: true, content: true, isSpoiler: true, deletedAt: true, user: { select: { name: true } } } },
 } as const;
 
@@ -33,6 +38,7 @@ type Row = {
   id: string; content: string; isSpoiler: boolean; clientId: string; createdAt: Date; updatedAt: Date;
   deletedAt: Date | null; user: { id: string; name: string } | null;
   mentions: { userId: string; label: string }[];
+  quote: Parameters<typeof toQuote>[0] | null;
   replyTo: { id: string; content: string; isSpoiler: boolean; deletedAt: Date | null; user: { name: string } | null } | null;
 };
 
@@ -42,13 +48,15 @@ export type MessageDto = {
   id: string; clientId: string; content: string; isSpoiler: boolean; createdAt: string; updatedAt: string;
   deleted: boolean; author: { name: string } | null; mine: boolean;
   replyTo: ReplyDto | null; mentions: { userId: string; label: string }[]; mentionsMe: boolean;
+  quote: Quote | null;
 };
 
 /** What a reply shows of the original. Nothing of a deleted or spoiler message is repeated. */
 function replyDto(original: Row['replyTo']): ReplyDto | null {
   if (!original) return null;
   const deleted = original.deletedAt !== null;
-  const text = original.content.replace(/\s+/g, ' ');
+  // A quote sent without a comment has no words of its own to repeat.
+  const text = original.content.replace(/\s+/g, ' ') || 'A passage from the book';
   return {
     id: original.id,
     author: original.user?.name ?? null,
@@ -71,6 +79,7 @@ const toDto = (viewer: Viewer) => (m: Row): MessageDto => ({
   replyTo: m.deletedAt ? null : replyDto(m.replyTo),
   mentions: m.deletedAt ? [] : m.mentions,
   mentionsMe: !m.deletedAt && m.mentions.some((t) => t.userId === viewer.id),
+  quote: m.deletedAt || !m.quote ? null : toQuote(m.quote),
 });
 
 /**
@@ -80,6 +89,12 @@ const toDto = (viewer: Viewer) => (m: Row): MessageDto => ({
 export async function listMessages(viewer: Viewer, groupId: string, query: { before?: string; since?: Date } = {}) {
   const group = await requireGroup(viewer, groupId);
   const archived = group.archivedAt !== null;
+  // Where the viewer has got to, so that quotes from further on can be kept hidden.
+  const position =
+    (await db().readingProgress.findUnique({
+      where: { userId_bookId: { userId: viewer.id, bookId: group.bookId } },
+      select: { position: true },
+    }))?.position ?? null;
   if (query.since) {
     // The overlap covers messages that were still being committed at the time of the last fetch.
     const rows = await db().message.findMany({
@@ -88,7 +103,7 @@ export async function listMessages(viewer: Viewer, groupId: string, query: { bef
       take: 200,
       select: fields,
     });
-    return { messages: rows.map(toDto(viewer)), hasMore: rows.length === 200, archived };
+    return { messages: rows.map(toDto(viewer)), hasMore: rows.length === 200, archived, position };
   }
   let cursor: { createdAt: Date; id: string } | null = null;
   if (query.before) {
@@ -107,7 +122,7 @@ export async function listMessages(viewer: Viewer, groupId: string, query: { bef
     select: fields,
   });
   const hasMore = rows.length > PAGE_SIZE;
-  return { messages: rows.slice(0, PAGE_SIZE).reverse().map(toDto(viewer)), hasMore, archived };
+  return { messages: rows.slice(0, PAGE_SIZE).reverse().map(toDto(viewer)), hasMore, archived, position };
 }
 
 const archivedError = () => conflict('This discussion is archived and can no longer receive messages.');
@@ -127,7 +142,8 @@ export async function sendMessage(viewer: Viewer, groupId: string, input: z.infe
     return toDto(viewer)(duplicate);
   }
   await rateLimit(`message:${viewer.id}`, SEND_LIMIT.count, SEND_LIMIT.seconds);
-  const { mentions = [], replyToId, ...message } = input;
+  const { mentions = [], replyToId, quote, ...message } = input;
+  const passage = quote ? await resolveQuote(viewer, groupId, quote) : null;
   if (replyToId && !(await db().message.findFirst({ where: { id: replyToId, groupId }, select: { id: true } }))) {
     throw badRequest('The message you are replying to is not in this discussion.');
   }
@@ -150,6 +166,7 @@ export async function sendMessage(viewer: Viewer, groupId: string, input: z.infe
           replyToId,
           ...message,
           mentions: { create: tagged.map((m) => ({ userId: m.id, label: m.name })) },
+          quote: passage ? { create: passage } : undefined,
         },
         select: fields,
       });

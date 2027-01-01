@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Cover } from '@/components/Cover';
 import { Chat } from './Chat';
@@ -9,6 +10,7 @@ type Book = { title: string; author: string; description: string; coverImage: st
 /** Book beside the chat on wide screens; Book and Chat tabs on narrow ones. */
 export function GroupView({ groupId, isAdmin, book, children }: { groupId: string; isAdmin: boolean; book: Book; children?: React.ReactNode }) {
   const [tab, setTab] = useState<'book' | 'chat'>('chat');
+  const router = useRouter();
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row md:gap-6">
       <div className="flex gap-2 md:hidden" role="group" aria-label="Show">
@@ -25,7 +27,12 @@ export function GroupView({ groupId, isAdmin, book, children }: { groupId: strin
         <p>{book.description}</p>
         {children}
       </aside>
-      <Chat groupId={groupId} isAdmin={isAdmin} className={`${tab === 'chat' ? '' : 'max-md:hidden'} flex-1`} />
+      <Chat
+        groupId={groupId}
+        isAdmin={isAdmin}
+        className={`${tab === 'chat' ? '' : 'max-md:hidden'} flex-1`}
+        onGoToPassage={(message) => router.push(`/read/${message.quote!.bookId}?passage=${message.id}`)}
+      />
     </div>
   );
 }

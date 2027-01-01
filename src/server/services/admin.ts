@@ -106,6 +106,7 @@ export function listReports() {
       message: {
         select: {
           id: true, content: true, groupId: true,
+          quote: { select: { text: true } },
           user: { select: { name: true } },
           group: { select: { name: true } },
         },

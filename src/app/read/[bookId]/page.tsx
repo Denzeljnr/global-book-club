@@ -8,10 +8,17 @@ import { requireUser } from '@/lib/server-user';
 import { db } from '@/server/db';
 import { AppError } from '@/server/errors';
 import { openReader } from '@/server/services/reading';
+import { passageLink } from '@/server/services/passages';
 
 export const metadata: Metadata = { title: 'Reading' };
 
-export default async function ReadPage({ params }: { params: Promise<{ bookId: string }> }) {
+export default async function ReadPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ bookId: string }>;
+  searchParams: Promise<{ passage?: string }>;
+}) {
   const user = await requireUser();
   const id = z.uuid().safeParse((await params).bookId);
   if (!id.success) notFound();
@@ -31,7 +38,10 @@ export default async function ReadPage({ params }: { params: Promise<{ bookId: s
     }
     throw error;
   }
-  const assignment = await db().assignment.findFirst({
+  const message = z.uuid().safeParse((await searchParams).passage);
+  // Only a passage of this book, from a chat the viewer belongs to, is followed.
+  const linked = message.success ? await passageLink(user, message.data, id.data) : null;
+  const assignment = linked ?? await db().assignment.findFirst({
     where: { userId: user.id, bookId: id.data },
     orderBy: { createdAt: 'desc' },
     select: { groupId: true },
@@ -44,6 +54,7 @@ export default async function ReadPage({ params }: { params: Promise<{ bookId: s
       chapters={reader.chapters}
       initialPosition={reader.progress?.position ?? null}
       group={assignment ? { id: assignment.groupId, isAdmin: user.role === 'admin' } : null}
+      visit={linked?.quote ?? null}
     />
   );
 }

@@ -4,6 +4,10 @@ import { badRequest, conflict, notFound } from '../errors';
 import * as storage from '../adapters/storage';
 import { env } from '../env';
 import { processBookFile } from '../books/process';
+import { pdfPages } from '../books/pdf';
+import { escapeHtml } from '../books/sanitise';
+import { relocateQuotes } from './passages';
+import { logError } from '../log';
 import { detectImageType } from '../books/detect';
 import { MAX_COVER_BYTES, MAX_FILE_BYTES } from '../books/limits';
 import { audit } from './audit';
@@ -87,6 +91,14 @@ export async function attachFile(bookId: string, bytes: Uint8Array, filename: st
   if (book.rightsBasis === 'no_file') throw badRequest('Choose a rights basis for this book before adding a file.');
   const { fileType, chapters } = await processBookFile(bytes, filename);
   const previous = await db().bookFile.findUnique({ where: { bookId }, select: { storagePath: true } });
+  // A PDF's page texts are only needed if passages have been quoted from this book.
+  if (fileType === 'pdf' && (await db().messageQuote.count({ where: { bookId } }))) {
+    const pages = await pdfPages(bytes).catch((error) => {
+      logError('pdf text', error);
+      return [];
+    });
+    chapters.push(...pages.map((text, i) => ({ title: `Page ${i + 1}`, html: `<p>${escapeHtml(text)}</p>` })));
+  }
   // A new path each time, so the old file stays intact until the database points at the new one.
   const storagePath = storage.usesStorage() ? storage.bookPath(bookId, fileType) : null;
   if (storagePath) await storage.putObject(storagePath, bytes, MIME[fileType]);
@@ -105,6 +117,7 @@ export async function attachFile(bookId: string, bytes: Uint8Array, filename: st
         await tx.bookChapter.createMany({ data: chapters.map((c, order) => ({ bookId, order, ...c })) });
         // Saved positions point into the old file.
         await tx.readingProgress.deleteMany({ where: { bookId } });
+        await relocateQuotes(bookId, tx as never);
       },
       { timeout: 60_000 },
     );

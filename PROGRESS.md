@@ -19,7 +19,7 @@ The copy of `PROMPT.md` on disk still says Render + Neon; see `docs/DECISIONS.md
 ## Update: chat, passages, private clubs, design (full text in .data/UPDATE-SPEC.md, git-ignored)
 
 - [x] Part A: replies, tags, message menu, progress bar
-- [ ] Part A2: discuss a passage
+- [x] Part A2: discuss a passage
 - [ ] Part B: private clubs
 - [ ] Part C: design
 - [ ] Finish: security and correctness review, report

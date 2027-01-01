@@ -24,6 +24,7 @@ export default async function DiscussionsPage() {
                   <span className="hint block">{group.book.author}, {group.cycleLabel}</span>
                   <span className="block">
                     {group.archived ? 'Archived' : group.unread ? `${group.unread} unread` : 'Up to date'}
+                    {group.mentioned ? <span className="mentioned ml-2">mentioned you</span> : null}
                   </span>
                 </span>
               </Link>

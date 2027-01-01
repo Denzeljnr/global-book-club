@@ -88,6 +88,25 @@
     background: var(--color-leaf); border-radius: 0 4px 4px 0; font-size: .92rem;
   }
   .bubble-found { outline: 3px solid #b06a2c; outline-offset: 2px; }
+  .passage-quote {
+    margin-block: .3rem; padding: .4rem .7rem; border-left: 3px double var(--color-walnut); border-radius: 0 4px 4px 0;
+    background: #fbf6ea; color: #2b2419; font-family: var(--font-serif); overflow-wrap: anywhere;
+  }
+  .passage-quote blockquote { font-style: italic; }
+  .passage-quote figcaption { color: #5a4a33; font-size: .85rem; }
+  .passage-mark { text-decoration: underline; text-decoration-color: #b06a2c; text-decoration-thickness: 2px; text-underline-offset: 4px; cursor: pointer; }
+  .passage-found { background: #f6e7b8; color: #2b2000; border-radius: 2px; }
+  .discuss-bar { position: absolute; inset-inline: 0; bottom: .5rem; z-index: 20; display: flex; justify-content: center; pointer-events: none; }
+  .discuss-bar > * { pointer-events: auto; box-shadow: 0 8px 20px -8px #000b; }
+  .sheet-dialog { width: min(34rem, 94vw); max-height: 80dvh; margin: auto; padding: 1rem; border: 1px solid var(--color-rule); border-radius: 8px; background: var(--color-leaf); color: var(--color-ink); }
+  .sheet-dialog::backdrop { background: #0006; }
+  /* Selectable text laid over a PDF page (positions are set by PDF.js). */
+  .textLayer { position: absolute; inset: 0; overflow: clip; line-height: 1; text-align: initial; forced-color-adjust: none; transform-origin: 0 0; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+  .textLayer :is(span, br) { position: absolute; color: transparent; white-space: pre; cursor: text; transform-origin: 0 0; }
+  .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+  .textLayer .markedContent { display: contents; }
+  .textLayer :is(.passage-mark, .passage-found) { position: static; transform: none; color: transparent; }
+  .textLayer .passage-found { background: #f6c94566; }
   /* The shelf: books stand on a walnut plank. */
   .shelf { border-bottom: 12px solid var(--color-walnut); box-shadow: 0 10px 14px -12px #000c; padding-inline: .75rem; }
   .prose-page { max-width: 65ch; }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import type { MessageDto } from '@/server/services/chat';
+import { PassageQuote } from './PassageQuote';
 
 const time = (iso: string) => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 
@@ -26,9 +27,12 @@ type Props = {
   onReply: (message: MessageDto) => void;
   onJump: (messageId: string) => void;
   onChanged: () => void;
+  /** Where the viewer has read to. */
+  position: string | null;
+  onGoToPassage?: (message: MessageDto) => void;
 };
 
-export function Bubble({ message, isAdmin, archived, found, onReply, onJump, onChanged }: Props) {
+export function Bubble({ message, isAdmin, archived, found, onReply, onJump, onChanged, position, onGoToPassage }: Props) {
   const [shown, setShown] = useState(false);
   const [mode, setMode] = useState<'' | 'menu' | 'delete' | 'report'>('');
   const [status, setStatus] = useState('');
@@ -118,7 +122,12 @@ export function Bubble({ message, isAdmin, archived, found, onReply, onJump, onC
           ) : message.isSpoiler && !shown ? (
             <button type="button" className="linkish" onClick={() => setShown(true)}>Spoiler: tap to show</button>
           ) : (
-            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{withTags(message.content, message.mentions)}</p>
+            <>
+              {message.quote ? (
+                <PassageQuote quote={message.quote} mine={message.mine} position={position} onGo={onGoToPassage && (() => onGoToPassage(message))} />
+              ) : null}
+              <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{withTags(message.content, message.mentions)}</p>
+            </>
           )}
         </div>
         {!message.deleted ? (

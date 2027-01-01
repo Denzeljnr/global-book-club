@@ -47,7 +47,7 @@ test('every page works at every width', async ({ browser }) => {
   await expect(admin.getByLabel('Page', { exact: false }).first()).toBeVisible();
   await expect(admin.getByText('of 2')).toBeVisible();
   await expect
-    .poll(() => admin.locator('canvas').evaluate((c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.some((v) => v < 100)))
+    .poll(() => admin.locator('canvas[role="img"]').evaluate((c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.some((v) => v < 100)))
     .toBe(true);
   await audit(admin, 'reader-pdf', `/read/${pamphlet}`, problems);
 
@@ -77,6 +77,28 @@ test('every page works at every width', async ({ browser }) => {
   await member.goto('/dashboard');
   const read = (await member.getByRole('link', { name: 'Read', exact: true }).getAttribute('href'))!;
   await audit(member, 'reader', read, problems);
+
+  // Replacing Ada's book with a PDF: words can be selected on the page and quoted.
+  await admin.goto(`/admin/books/${read.split('/').pop()}`);
+  await admin.getByLabel(/Book file/).setInputFiles({ name: 'replacement.pdf', mimeType: 'application/pdf', buffer: pdf(2) });
+  await admin.getByLabel(/I confirm/).check();
+  await admin.getByRole('button', { name: /^(Save|Upload|Replace)/ }).first().click();
+  await expect(admin.getByText('Current file: replacement.pdf')).toBeVisible();
+  await member.goto(read);
+  const words = member.locator('.textLayer span', { hasText: 'test book' }).first();
+  await words.waitFor();
+  await words.evaluate((span) => {
+    const range = document.createRange();
+    range.selectNodeContents(span);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+  });
+  await member.getByRole('button', { name: 'Discuss', exact: true }).click();
+  const dock = member.getByRole('complementary', { name: 'Group discussion' });
+  await dock.getByRole('button', { name: 'Send' }).click();
+  await expect(dock.locator('figure.passage-quote')).toContainText('Page 1');
+  await expect(member.locator('.textLayer .passage-mark').first()).toBeVisible();
+  await audit(member, 'reader-pdf-quoted', read, problems);
 
   const newcomer = await open();
   await newcomer.goto('/signup');

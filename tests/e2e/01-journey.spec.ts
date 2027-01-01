@@ -191,6 +191,86 @@ test('a whole month in the club', async ({ browser }) => {
     expect((await download).suggestedFilename()).toMatch(/^[A-Za-z0-9_-]+\.epub$/);
   });
 
+  await test.step('quoting a sentence, and landing on it again', async () => {
+    const problems: string[] = [];
+    await ada.page.goto('/dashboard');
+    const reader = (await ada.page.getByRole('link', { name: 'Read', exact: true }).getAttribute('href'))!;
+    await ada.page.goto(reader);
+    const chapter = ada.page.getByTestId('chapter');
+    const counter = ada.page.getByText(/^\d+ of \d+$/);
+    await expect(chapter).toBeVisible();
+    for (let number = 2; number < 12; number++) {
+      await ada.page.getByRole('button', { name: 'Next' }).click();
+      await expect(counter).toHaveText(new RegExp(`^${number} of`));
+      await expect(chapter).toBeVisible();
+      if ((await chapter.locator('p').first().innerText()).length > 80) break;
+    }
+
+    // Without selecting anything: a list of sentences, usable from the keyboard.
+    await ada.page.getByRole('button', { name: 'Quote', exact: true }).press('Enter');
+    const list = ada.page.getByRole('dialog', { name: 'Choose a sentence to discuss' });
+    await expect(list.getByRole('listitem').first()).toBeVisible();
+    await check(ada.page, 'reader-sentences', problems, { fullPage: false });
+    await ada.page.keyboard.press('Escape');
+    await expect(list).toHaveCount(0);
+
+    // Selecting a sentence offers to discuss it.
+    const sentence = await chapter.locator('p').first().evaluate((p) => {
+      const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode() as Text;
+      while (node.data.trim().length < 20) node = walker.nextNode() as Text;
+      const range = document.createRange();
+      range.setStart(node, 0);
+      range.setEnd(node, Math.min(node.data.length, 60));
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(range);
+      return range.toString().replace(/\s+/g, ' ').trim();
+    });
+    await ada.page.getByRole('button', { name: 'Discuss', exact: true }).click();
+    const dock = ada.page.getByRole('complementary', { name: 'Group discussion' });
+    await expect(dock.getByRole('button', { name: 'Cancel quote' })).toBeVisible();
+    await ada.page.setViewportSize({ width: 360, height: 800 });
+    await check(ada.page, 'reader-quote-attached', problems, { fullPage: false });
+    await ada.page.setViewportSize({ width: 1280, height: 720 });
+    await dock.getByLabel('Message', { exact: true }).fill('What do you make of this line?');
+    await dock.getByRole('button', { name: 'Send' }).click();
+    await expect(dock.locator('figure.passage-quote')).toContainText(sentence);
+
+    // The passage is underlined; choosing it shows the message.
+    const mark = chapter.locator('.passage-mark').first();
+    await expect(mark).toBeVisible();
+    await dock.getByRole('button', { name: 'Close' }).click();
+    await mark.press('Enter');
+    const about = ada.page.getByRole('dialog', { name: 'About this passage' });
+    await expect(about).toContainText('What do you make of this line?');
+    await check(ada.page, 'reader-passage-messages', problems, { fullPage: false });
+    await about.getByRole('button', { name: 'Close' }).click();
+    await ada.page.getByRole('button', { name: /^Marks/ }).click();
+    await expect(chapter.locator('.passage-mark')).toHaveCount(0);
+    await ada.page.getByRole('button', { name: /^Marks/ }).click();
+    await expect(chapter.locator('.passage-mark').first()).toBeVisible();
+
+    // Ben has not read that far, so the quote waits for a tap and the jump asks first.
+    await ben.page.goto(groupUrl);
+    const log = ben.page.getByRole('log');
+    await expect(log).not.toContainText(sentence);
+    await log.getByRole('button', { name: 'From further ahead: tap to show' }).click();
+    await expect(log.locator('figure.passage-quote')).toContainText(sentence);
+    await check(ben.page, 'chat-quote', problems, { fullPage: false });
+    await log.getByRole('button', { name: 'Go to passage' }).click();
+    await log.getByRole('button', { name: 'Go there' }).click();
+    await expect(ben.page).toHaveURL(/\/read\/.+passage=/);
+    await expect.poll(() => ben.page.locator('.passage-found').allInnerTexts().then((t) => t.join('').replace(/\s+/g, ' ').trim())).toBe(sentence);
+    await expect(ben.page.locator('.passage-found').first()).toBeInViewport();
+    await check(ben.page, 'reader-visiting', problems, { fullPage: false });
+    await ben.page.getByRole('button', { name: 'Back to where I was' }).click();
+    await expect(ben.page.getByText(/^1 of \d+$/)).toBeVisible();
+    await ben.page.goto(groupUrl);
+    await expect(ben.page.getByRole('button', { name: 'From further ahead: tap to show' })).toBeVisible();
+    await expect(ben.page.getByTestId('connection')).toHaveText('Connected');
+    expect(problems).toEqual([]);
+  });
+
   await test.step('7. a member changes their password and logs in with the new one', async () => {
     await cleo.page.goto('/profile');
     await cleo.page.getByLabel('Current password').fill('cleo-password-1');

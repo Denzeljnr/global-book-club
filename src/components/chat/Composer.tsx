@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import type { MessageDto } from '@/server/services/chat';
-import type { Draft } from './useMessages';
+import type { Draft, SelectedQuote } from './useMessages';
 
 type Member = { id: string; name: string };
 
@@ -15,9 +15,11 @@ type Props = {
   replyingTo: MessageDto | null;
   onCancelReply: () => void;
   onSend: (draft: Draft) => void;
+  quote?: SelectedQuote | null;
+  onCancelQuote?: () => void;
 };
 
-export function Composer({ groupId, replyingTo, onCancelReply, onSend }: Props) {
+export function Composer({ groupId, replyingTo, onCancelReply, onSend, quote, onCancelQuote }: Props) {
   const [text, setText] = useState('');
   const [spoiler, setSpoiler] = useState(false);
   const [members, setMembers] = useState<Member[] | null>(null);
@@ -28,8 +30,8 @@ export function Composer({ groupId, replyingTo, onCancelReply, onSend }: Props) 
   const asked = useRef(false);
 
   useEffect(() => {
-    if (replyingTo) box.current?.focus();
-  }, [replyingTo]);
+    if (replyingTo || quote) box.current?.focus();
+  }, [replyingTo, quote]);
 
   const matches = typed === null ? [] : (members ?? []).filter((m) => m.name.toLowerCase().startsWith(typed.toLowerCase())).slice(0, 6);
   const listId = `tags-${groupId}`;
@@ -65,8 +67,9 @@ export function Composer({ groupId, replyingTo, onCancelReply, onSend }: Props) 
   function submit(event?: React.FormEvent) {
     event?.preventDefault();
     const content = text.trim();
-    if (!content) return;
+    if (!content && !quote) return;
     onSend({
+      quote: quote ?? undefined,
       content,
       isSpoiler: spoiler,
       mentions: [...chosen.current].filter(([, name]) => content.includes(`@${name}`)).map(([id]) => id),
@@ -124,6 +127,17 @@ export function Composer({ groupId, replyingTo, onCancelReply, onSend }: Props) 
           </button>
         </div>
       ) : null}
+      {quote ? (
+        <div className="attachment">
+          <figure className="min-w-0 flex-1">
+            <blockquote className="line-clamp-3 font-serif italic">{quote.text}</blockquote>
+            <figcaption className="font-semibold">{quote.where}</figcaption>
+          </figure>
+          <button type="button" className="btn btn-quiet" onClick={() => { onCancelQuote?.(); box.current?.focus(); }}>
+            Cancel<span className="sr-only"> quote</span>
+          </button>
+        </div>
+      ) : null}
       {matches.length ? (
         <ul id={listId} role="listbox" aria-label="Members to tag" className="menu flex-col">
           {matches.map((member, index) => (
@@ -150,7 +164,7 @@ export function Composer({ groupId, replyingTo, onCancelReply, onSend }: Props) 
           className="input resize-none"
           rows={2}
           maxLength={2000}
-          placeholder="Write a message. Type @ to tag."
+          placeholder={quote ? 'Add a comment, or just send' : 'Write a message. Type @ to tag.'}
           aria-autocomplete="list"
           aria-controls={matches.length ? listId : undefined}
           aria-activedescendant={matches.length ? `${listId}-${matches[choice]!.id}` : undefined}
@@ -161,7 +175,7 @@ export function Composer({ groupId, replyingTo, onCancelReply, onSend }: Props) 
           }}
           onKeyDown={keys}
         />
-        <button className="btn" disabled={!text.trim()}>Send</button>
+        <button className="btn" disabled={!text.trim() && !quote}>Send</button>
       </div>
       <p role="status" className="sr-only">
         {matches.length ? `${matches.length} members. Use the arrow keys and Enter to tag one.` : ''}

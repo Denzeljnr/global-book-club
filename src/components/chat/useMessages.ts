@@ -9,14 +9,18 @@ export type Draft = {
   isSpoiler: boolean;
   replyTo?: { id: string; author: string | null; quote: string };
   mentions?: string[];
+  quote?: SelectedQuote;
 };
+
+/** A passage picked in the reader, before the server has checked it. */
+export type SelectedQuote = { text: string; chapter?: number; page?: number; start: number; where: string };
 export type Pending = Draft & { clientId: string; failed: boolean; error?: string };
 export type Connection = 'connecting' | 'live' | 'offline';
 
 /** How often an open, visible chat checks for messages in case a live signal was lost. */
 const POLL_MS = 10_000;
 
-type Page = { messages: MessageDto[]; hasMore: boolean; archived: boolean };
+type Page = { messages: MessageDto[]; hasMore: boolean; archived: boolean; position: string | null };
 type Source = { driver: 'sse' } | { driver: 'supabase'; url: string; key: string; topic: string };
 
 const byTime = (a: MessageDto, b: MessageDto) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
@@ -27,6 +31,7 @@ export function useMessages(groupId: string) {
   const [pending, setPending] = useState<Pending[]>([]);
   const [hasOlder, setHasOlder] = useState(false);
   const [archived, setArchived] = useState(false);
+  const [position, setPosition] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [connection, setConnection] = useState<Connection>('connecting');
@@ -58,6 +63,7 @@ export function useMessages(groupId: string) {
       merge(page.messages);
       setHasOlder(page.hasMore);
       setArchived(page.archived);
+      setPosition(page.position);
       setError('');
       markRead();
     } catch (failure) {
@@ -72,6 +78,7 @@ export function useMessages(groupId: string) {
     try {
       const page = await api<Page>(`${base}/messages?since=${encodeURIComponent(since.current)}`);
       setArchived(page.archived);
+      setPosition(page.position);
       if (page.messages.length) {
         merge(page.messages);
         markRead();
@@ -189,10 +196,10 @@ export function useMessages(groupId: string) {
     async (message: Pending) => {
       setPending((list) => [...list.filter((p) => p.clientId !== message.clientId), { ...message, failed: false }]);
       try {
-        const { content, isSpoiler, clientId, replyTo, mentions } = message;
+        const { content, isSpoiler, clientId, replyTo, mentions, quote } = message;
         const result = await api<{ message: MessageDto }>(`${base}/messages`, {
           method: 'POST',
-          body: { content, isSpoiler, clientId, replyToId: replyTo?.id, mentions },
+          body: { content, isSpoiler, clientId, replyToId: replyTo?.id, mentions, quote },
         });
         // The catch-up point is only advanced by fetches, so nothing sent meanwhile is skipped.
         const before = since.current;
@@ -236,5 +243,5 @@ export function useMessages(groupId: string) {
   );
   const discard = (clientId: string) => setPending((list) => list.filter((p) => p.clientId !== clientId));
 
-  return { messages: ordered, pending, hasOlder, archived, loading, error, connection, loadOlder, loadLatest, send, deliver, discard, sync, reveal };
+  return { messages: ordered, pending, hasOlder, archived, loading, error, connection, position, loadOlder, loadLatest, send, deliver, discard, sync, reveal };
 }

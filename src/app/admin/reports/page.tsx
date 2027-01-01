@@ -19,6 +19,7 @@ export default async function ReportsPage() {
               <p className="hint">
                 {report.message.user?.name ?? 'Former member'} in {report.message.group.name}
               </p>
+              {report.message.quote ? <blockquote className="passage-quote">{report.message.quote.text}</blockquote> : null}
               <blockquote className="my-2 border-l-4 border-rule pl-3 whitespace-pre-wrap">{report.message.content}</blockquote>
               <p>
                 <strong>{report.reporter.name} says:</strong> {report.reason}

@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Chat } from '@/components/chat/Chat';
+import { Chat, type ChatExtras } from '@/components/chat/Chat';
 
 /** Beside the text on wide screens, a bottom sheet on phones. */
-export function ChatDock({ groupId, isAdmin, onClose }: { groupId: string; isAdmin: boolean; onClose: () => void }) {
+export function ChatDock({ groupId, isAdmin, onClose, ...extras }: { groupId: string; isAdmin: boolean; onClose: () => void } & ChatExtras) {
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => close.current?.focus(), []);
   return (
@@ -17,7 +17,7 @@ export function ChatDock({ groupId, isAdmin, onClose }: { groupId: string; isAdm
         <h2 className="!text-lg">Discussion</h2>
         <button ref={close} type="button" className="btn btn-quiet" onClick={onClose}>Close</button>
       </div>
-      <Chat groupId={groupId} isAdmin={isAdmin} className="flex-1" />
+      <Chat groupId={groupId} isAdmin={isAdmin} className="flex-1" {...extras} />
     </aside>
   );
 }
