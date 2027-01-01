@@ -8,7 +8,8 @@ import { Cover } from '@/components/Cover';
 import { ApiForm, Field } from '@/components/Form';
 import { Page } from '@/components/Page';
 import { ReportBook } from '@/components/ReportBook';
-import { Stars } from '@/components/Stars';
+import { Bookshelf } from '@/components/Bookshelf';
+import { NewBook } from '@/components/NewBook';
 import { CLUB_COLOURS, CLUB_EMBLEMS } from '@/lib/clubs';
 import { plural } from '@/lib/plural';
 import { requireUser } from '@/lib/server-user';
@@ -63,7 +64,13 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
         <h2 id="now">Now reading</h2>
         {current ? (
           <div className="mt-3 grid gap-5 sm:grid-cols-[9rem_1fr]">
-            <div className="shelf w-36 self-start"><Cover book={current.book} /></div>
+            <div className="shelf w-36 self-start">
+              {current.groupId ? (
+                <NewBook id={current.groupId} title={current.book.title}><Cover book={current.book} /></NewBook>
+              ) : (
+                <Cover book={current.book} />
+              )}
+            </div>
             <div className="flex flex-col gap-2">
               <h3>{current.book.title}</h3>
               <p>{current.book.author}</p>
@@ -77,7 +84,7 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
                 {current.groupId && current.startsAt <= new Date() ? (
                   <Link href={`/discussion/${current.groupId}`} className="btn btn-quiet">
                     Join discussion
-                    {current.unread ? <span className="rounded-full bg-walnut px-2 text-white">{current.unread} unread</span> : null}
+                    {current.unread ? <span className="badge">{current.unread} unread</span> : null}
                     {current.mentioned ? <span className="mentioned">mentioned you</span> : null}
                   </Link>
                 ) : null}
@@ -110,30 +117,21 @@ export default async function ClubPage({ params }: { params: Promise<{ clubId: s
 
       <section className="section" aria-labelledby="past">
         <h2 id="past">Club history</h2>
-        {history.length ? (
-          <ul className="mt-3 grid gap-5 md:grid-cols-2">
-            {history.map((read) => (
-              <li key={`${read.book.id}-${read.startsAt.getTime()}`} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-4">
-                <div className="self-start"><Cover book={read.book} /></div>
-                <div>
-                  <h3>{read.book.title}</h3>
-                  <p className="hint">{read.book.author}, finished {date(read.endsAt)}</p>
-                  {read.groupId ? (
-                    <>
-                      <Stars bookId={read.book.id} title={read.book.title} initial={stars.get(read.book.id) ?? null} />
-                      <div className="flex flex-wrap items-center gap-x-4">
-                        {read.book.canRead ? <Link href={`/read/${read.book.id}`} className="linkish">Read again</Link> : null}
-                        <Link href={`/discussion/${read.groupId}`} className="linkish">Past discussion</Link>
-                      </div>
-                    </>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-2">Books this club finishes will stand here.</p>
-        )}
+        <Bookshelf
+          empty="This club's shelf is empty so far. Each book you finish together will stand here."
+          books={history.map((read) => ({
+            key: `${read.book.id}-${read.startsAt.getTime()}`,
+            bookId: read.book.id,
+            title: read.book.title,
+            coverImage: read.book.coverImage,
+            note: `${read.book.author}, finished ${date(read.endsAt)}`,
+            stars: stars.get(read.book.id) ?? null,
+            groupId: read.groupId,
+            canRead: read.book.canRead,
+            canDownload: false,
+            mentioned: read.mentioned,
+          }))}
+        />
       </section>
 
       {host ? (

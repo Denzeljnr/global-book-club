@@ -145,7 +145,7 @@ export function Chat({ groupId, isAdmin, className = '', quote, onQuoteDone, pos
             ];
           })}
           {chat.pending.map((p) => (
-            <li key={p.clientId} className="max-w-[92%] self-end rounded-md border border-dashed border-rule bg-white px-3 py-2">
+            <li key={p.clientId} className="max-w-[92%] self-end rounded-md border border-dashed border-rule bg-field px-3 py-2">
               {p.replyTo ? <p className="reply-quote">{p.replyTo.author ?? 'Former member'}: {p.replyTo.quote}</p> : null}
               {p.quote ? <blockquote className="passage-quote">{p.quote.text}</blockquote> : null}
               <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{p.content}</p>

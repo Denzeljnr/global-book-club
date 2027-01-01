@@ -146,7 +146,7 @@ export function Composer({ groupId, replyingTo, onCancelReply, onSend, quote, on
               id={`${listId}-${member.id}`}
               role="option"
               aria-selected={index === choice}
-              className={`tag-option ${index === choice ? 'bg-[#dfe9e0]' : ''}`}
+              className={`tag-option ${index === choice ? 'bg-(--color-mine)' : ''}`}
               // Keeps the caret in the message box.
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => pick(member)}

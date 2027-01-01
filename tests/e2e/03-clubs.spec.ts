@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { audit, check, SHOTS } from './audit';
 import { E2E } from './config';
@@ -136,6 +136,20 @@ test('a private club, from application to the end of a read', async ({ browser }
     await expect(friend.page.getByText('This discussion is archived.')).toBeVisible();
     await audit(friend.page, 'club-history', clubUrl, problems);
     await audit(friend.page, 'dashboard-club-only', '/dashboard', problems);
+  });
+
+  await test.step('the club pages in evening colours, and the invitation preview', async () => {
+    for (const person of [host, friend]) await person.page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await audit(host.page, 'dark-club-host', clubUrl, problems);
+    await audit(friend.page, 'dark-club-history', clubUrl, problems);
+    await audit(friend.page, 'dark-clubs', '/clubs', problems);
+    await audit(friend.page, 'dark-invite', invite, problems);
+    await audit(friend.page, 'dark-dashboard-club', '/dashboard', problems);
+    await friend.page.goto(invite);
+    const picture = (await friend.page.locator('meta[property="og:image"]').getAttribute('content'))!;
+    const response = await friend.page.request.get(new URL(picture).pathname + new URL(picture).search);
+    expect(response.headers()['content-type']).toBe('image/png');
+    writeFileSync(`${SHOTS}/invite-preview.png`, await response.body());
   });
 
   expect(problems).toEqual([]);

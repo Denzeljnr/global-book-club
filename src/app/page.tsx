@@ -1,66 +1,89 @@
 import Link from 'next/link';
+import { Ornament } from '@/components/Ornament';
 import { Page } from '@/components/Page';
+import { spineStyle } from '@/lib/spine';
 import { currentUser } from '@/lib/server-user';
+import starters from '../../seed/books.json';
 
-const SHELF = [
-  ['frankenstein', 'Frankenstein'],
-  ['persuasion', 'Persuasion'],
-  ['the-moonstone', 'The Moonstone'],
-  ['walden', 'Walden'],
-  ['the-time-machine', 'The Time Machine'],
-  ['leaves-of-grass', 'Leaves of Grass'],
-] as const;
+/** Books from the starter library; some face out, the rest show their spines. */
+const FACING = ['frankenstein', 'persuasion', 'the-moonstone'];
 
 export default async function Home() {
   const user = await currentUser();
+  const facing = FACING.map((slug) => starters.find((b) => b.slug === slug)!);
+  const spines = starters.filter((b) => !FACING.includes(b.slug));
+  const place = (list: typeof spines, onPhones = list.length) =>
+    list.map((book, i) => (
+      <li key={book.slug} className={i < onPhones ? undefined : 'spare'}>
+        <span className="spine" style={spineStyle(book.title)}>{book.title}</span>
+      </li>
+    ));
+
   return (
     <Page>
-      <section className="grid gap-8 py-4 lg:grid-cols-[5fr_6fr] lg:items-end lg:py-10">
-        <div>
-          <h1>One book a month, read in good company</h1>
-          <p className="my-4 max-w-[48ch] text-lg">
-            Tell us which genres you like. Each month you get a book and a small group of people reading the same one.
-            Read it here or download it, and talk it over as you go.
-          </p>
-          <div className="flex flex-wrap gap-3">
-            {user ? (
-              <Link href="/dashboard" className="btn">Go to your dashboard</Link>
-            ) : (
-              <>
-                <Link href="/signup" className="btn">Join the book club</Link>
-                <Link href="/login" className="btn btn-quiet">I already have an account</Link>
-              </>
-            )}
-          </div>
-        </div>
-        <div className="shelf grid grid-cols-3 items-end gap-2 sm:grid-cols-6" aria-label="Some books from the library">
-          {SHELF.map(([slug, title], i) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              key={slug}
-              src={`/covers/${slug}.svg`}
-              alt={title}
-              width={320}
-              height={480}
-              className={`cover ${i > 2 ? 'hidden sm:block' : ''}`}
-            />
-          ))}
+      <section className="py-4 text-center lg:py-10">
+        <h1 className="mx-auto max-w-[24ch]">One book a month, read in good company</h1>
+        <p className="mx-auto my-4 max-w-[52ch] text-lg">
+          A quiet library you share. Read with a small group in the general club, or start a private one for the people you choose.
+        </p>
+        <div className="flex flex-wrap justify-center gap-3">
+          {user ? (
+            <Link href="/dashboard" className="btn">Go to your dashboard</Link>
+          ) : (
+            <>
+              <Link href="/signup" className="btn">Join the book club</Link>
+              <Link href="/login" className="btn btn-quiet">I already have an account</Link>
+            </>
+          )}
         </div>
       </section>
-      <section className="section mt-6">
-        <h2>How a month goes</h2>
+
+      <section aria-label="Books from the starter library" className="bookcase">
+        <ul className="bookshelf justify-center">
+          {place(spines.slice(0, 4))}
+          {facing.map((book) => (
+            <li key={book.slug} className="facing">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/covers/${book.slug}.svg`} alt={`${book.title} by ${book.author}`} width={320} height={480} className="cover" />
+            </li>
+          ))}
+          {place(spines.slice(4), 5)}
+        </ul>
+      </section>
+
+      <Ornament />
+
+      <section className="grid gap-5 md:grid-cols-2">
+        <div className="sheet">
+          <h2>The general club</h2>
+          <p className="mt-2">
+            Say which genres you like. Each month you get a book you have not had from us before, and a small group reading the
+            same one.
+          </p>
+        </div>
+        <div className="sheet">
+          <h2>A private club</h2>
+          <p className="mt-2">
+            Start a club for friends, family or colleagues. You choose the book and the dates, and only people with your invite
+            link can come in.
+          </p>
+        </div>
+      </section>
+
+      <section className="section mt-8">
+        <h2>How a read goes</h2>
         <ol className="mt-4 grid gap-6 md:grid-cols-3">
           <li>
-            <h3>You get a book</h3>
-            <p>It comes from one of your genres, and it is one this club has not given you before.</p>
+            <h3>The book arrives</h3>
+            <p>Read it here, or download it and read it your own way.</p>
           </li>
           <li>
             <h3>You read and talk</h3>
-            <p>Your group has a private live chat. Mark spoilers so slower readers can choose when to look.</p>
+            <p>Quote a line into the group chat. Mark spoilers so slower readers can choose when to look.</p>
           </li>
           <li>
-            <h3>The month closes</h3>
-            <p>The chat is kept for you to reread, the book joins your history, you rate it, and the next one arrives.</p>
+            <h3>It goes on your shelf</h3>
+            <p>The chat is kept for rereading, you rate the book, and it takes its place beside the others.</p>
           </li>
         </ol>
       </section>

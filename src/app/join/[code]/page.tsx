@@ -9,7 +9,15 @@ import { currentUser } from '@/lib/server-user';
 import { AppError } from '@/server/errors';
 import { findInvite } from '@/server/services/clubs';
 
-export const metadata: Metadata = { title: 'Join a club', robots: { index: false } };
+export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
+  const { code } = await params;
+  const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+  const club = /^[A-Za-z0-9_-]{6,40}$/.test(code) ? await findInvite(code, ip).catch(() => null) : null;
+  const title = club ? `Join ${club.name}` : 'Join a club';
+  const description = club?.description ?? 'A private book club.';
+  // The picture comes from opengraph-image.tsx beside this page.
+  return { title, description, robots: { index: false }, openGraph: { title, description }, twitter: { card: 'summary_large_image', title, description } };
+}
 
 export default async function JoinPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;

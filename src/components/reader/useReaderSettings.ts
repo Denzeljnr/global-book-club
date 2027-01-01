@@ -7,9 +7,16 @@ const THEMES: Theme[] = ['light', 'sepia', 'dark'];
 
 const stored = (key: string) => (typeof window === 'undefined' ? null : window.localStorage.getItem(key));
 
+/** Whether the site is showing its evening colours, so a first read opens to match. */
+function evening(): boolean {
+  if (typeof window === 'undefined') return false;
+  const chosen = document.documentElement.dataset.theme;
+  return chosen === 'dark' || (chosen === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+}
+
 /** Display choices stay on this device. Readers are only rendered in the browser. */
 export function useReaderSettings() {
-  const [theme, setTheme] = useState<Theme>(() => THEMES.find((t) => t === stored('reader-theme')) ?? 'light');
+  const [theme, setTheme] = useState<Theme>(() => THEMES.find((t) => t === stored('reader-theme')) ?? (evening() ? 'dark' : 'light'));
   const [size, setSize] = useState(() => Math.min(28, Math.max(14, Number(stored('reader-size')) || 19)));
   return {
     theme,

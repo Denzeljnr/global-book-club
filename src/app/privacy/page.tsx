@@ -30,7 +30,7 @@ export default function PrivacyPage() {
         </p>
         <p>Anyone holding a club’s invite link can see its name, description, colour and emblem, and nothing else.</p>
         <h2>Cookies</h2>
-        <p>We set one cookie to keep you logged in. There are no advertising or tracking cookies.</p>
+        <p>We set one cookie to keep you logged in, and one to remember your choice of day or evening colours. There are no advertising or tracking cookies.</p>
         <h2>Services we rely on</h2>
         <p>The site is hosted on Vercel and its data is stored with Supabase. If email is switched on, password messages are sent through Brevo.</p>
         <h2>Deleting your data</h2>

@@ -109,6 +109,27 @@ test('every page works at every width', async ({ browser }) => {
   await expect(newcomer).toHaveURL(/\/onboarding$/);
   await audit(newcomer, 'onboarding', '/onboarding', problems);
 
+  // Evening mode, following the device: the same checks, including contrast.
+  for (const page of [visitor, member, admin]) await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await audit(visitor, 'dark-landing', '/', problems);
+  await audit(visitor, 'dark-signup', '/signup', problems);
+  for (const [name, url] of [['dashboard', '/dashboard'], ['discussions', '/discussion'], ['profile', '/profile'], ['chat', chat], ['reader', read]] as const) {
+    await audit(member, `dark-${name}`, url, problems);
+  }
+  await audit(admin, 'dark-admin', '/admin', problems);
+  await audit(admin, 'dark-admin-reports', '/admin/reports', problems);
+
+  // Choosing a theme overrides the device, and the server draws it first time.
+  await visitor.goto('/');
+  await visitor.getByLabel('Colours').selectOption('light');
+  await visitor.reload();
+  await expect(visitor.locator('html')).toHaveAttribute('data-theme', 'light');
+  expect(await visitor.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgb(233, 235, 230)');
+
+  // Installable: a manifest whose icons exist.
+  const manifest = await (await visitor.request.get('/manifest.webmanifest')).json();
+  for (const icon of manifest.icons) expect((await visitor.request.get(icon.src)).status()).toBe(200);
+
   expect(problems).toEqual([]);
   expect(errors).toEqual([]);
 });

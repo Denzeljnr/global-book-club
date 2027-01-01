@@ -21,5 +21,5 @@ The copy of `PROMPT.md` on disk still says Render + Neon; see `docs/DECISIONS.md
 - [x] Part A: replies, tags, message menu, progress bar
 - [x] Part A2: discuss a passage
 - [x] Part B: private clubs
-- [ ] Part C: design
+- [x] Part C: design, evening mode, bookshelf, covers, previews, installable
 - [ ] Finish: security and correctness review, report

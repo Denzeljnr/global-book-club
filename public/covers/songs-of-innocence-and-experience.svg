@@ -1,9 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 480" role="img">
 <title>Songs of Innocence and of Experience by William Blake</title>
-<rect width="320" height="480" fill="#54431f"/>
+<rect width="320" height="480" fill="#3f4a2c"/>
 <rect width="18" height="480" fill="#000" opacity=".22"/>
-<rect x="32" y="28" width="262" height="424" fill="none" stroke="#d9cdb4" stroke-width="1.5" opacity=".7"/>
-<g fill="#f3efe4" font-family="Georgia, 'Times New Roman', serif"><text x="46" y="92" font-size="36">Songs of</text><text x="46" y="134.48" font-size="36">Innocence and of</text><text x="46" y="176.95999999999998" font-size="36">Experience</text>
-<text x="46" y="430" font-size="19" font-style="italic">William Blake</text></g>
-<path d="M46 392h64" stroke="#d9cdb4" stroke-width="3"/>
+<rect x="18" width="2" height="480" fill="#fff" opacity=".12"/>
+<rect x="34" y="24" width="270" height="432" fill="none" stroke="#d9b877" stroke-width="1.5" opacity=".75"/>
+<rect x="40" y="30" width="258" height="420" fill="none" stroke="#d9b877" stroke-width=".7" opacity=".5"/>
+<g transform="translate(169 167) scale(1.00)"><path d="M0 86C-14 30 18 -20 4 -84" fill="none" stroke="#d9b877" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/><path d="M-4 58q20 -30 54 -20q-14 30 -54 20z" fill="#d9b877" opacity="0.5"/><path d="M-4 32q-20 -30 -54 -20q14 30 54 20z" fill="#d9b877" opacity="0.67"/><path d="M-4 6q20 -30 54 -20q-14 30 -54 20z" fill="#d9b877" opacity="0.8400000000000001"/><path d="M6 -20q-20 -30 -54 -20q14 30 54 20z" fill="#d9b877" opacity="0.5"/><path d="M6 -46q20 -30 54 -20q-14 30 -54 20z" fill="#d9b877" opacity="0.67"/><path d="M6 -72q-20 -30 -54 -20q14 30 54 20z" fill="#d9b877" opacity="0.8400000000000001"/></g>
+<g fill="#f3efe4" font-family="Georgia, 'Times New Roman', serif" text-anchor="middle"><text x="169" y="330" font-size="33">Songs of</text><text x="169" y="368" font-size="33">Innocence and of</text><text x="169" y="406" font-size="33">Experience</text>
+<text x="169" y="440" font-size="17" font-style="italic">William Blake</text></g>
 </svg>

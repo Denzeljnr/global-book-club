@@ -1,9 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 480" role="img">
 <title>The War of the Worlds by H. G. Wells</title>
-<rect width="320" height="480" fill="#1e3b2c"/>
+<rect width="320" height="480" fill="#1f2a52"/>
 <rect width="18" height="480" fill="#000" opacity=".22"/>
-<rect x="32" y="28" width="262" height="424" fill="none" stroke="#d9cdb4" stroke-width="1.5" opacity=".7"/>
-<g fill="#f3efe4" font-family="Georgia, 'Times New Roman', serif"><text x="46" y="92" font-size="36">The War of</text><text x="46" y="134.48" font-size="36">the Worlds</text>
-<text x="46" y="430" font-size="19" font-style="italic">H. G. Wells</text></g>
-<path d="M46 392h64" stroke="#d9cdb4" stroke-width="3"/>
+<rect x="18" width="2" height="480" fill="#fff" opacity=".12"/>
+<rect x="34" y="24" width="270" height="432" fill="none" stroke="#d9b877" stroke-width="1.5" opacity=".75"/>
+<rect x="40" y="30" width="258" height="420" fill="none" stroke="#d9b877" stroke-width=".7" opacity=".5"/>
+<g transform="translate(169 186) scale(1.00)"><ellipse rx="86" ry="24" fill="none" stroke="#d9b877" stroke-width="1.5" transform="rotate(43)"/><ellipse rx="80" ry="32" fill="none" stroke="#d9b877" stroke-width="1.5" transform="rotate(103)"/><ellipse rx="74" ry="40" fill="none" stroke="#d9b877" stroke-width="1.5" transform="rotate(163)"/><circle cx="0.0" cy="0.0" r="17" fill="#d9b877"/><circle cx="37.0" cy="-54.0" r="5" fill="#d9b877"/><circle cx="-66.0" cy="33.0" r="3.4" fill="#d9b877"/><circle cx="38.0" cy="68.0" r="2.4" fill="#d9b877"/></g>
+<g fill="#f3efe4" font-family="Georgia, 'Times New Roman', serif" text-anchor="middle"><text x="169" y="368" font-size="33">The War of the</text><text x="169" y="406" font-size="33">Worlds</text>
+<text x="169" y="440" font-size="17" font-style="italic">H. G. Wells</text></g>
 </svg>

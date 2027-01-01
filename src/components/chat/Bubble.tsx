@@ -102,7 +102,7 @@ export function Bubble({ message, isAdmin, archived, found, onReply, onJump, onC
       <div className={`flex max-w-full items-start gap-1 ${message.mine ? 'flex-row-reverse' : ''}`}>
         <div
           {...swipe}
-          className={`bubble min-w-0 rounded-md border border-rule px-3 py-2 ${message.mine ? 'bg-[#dfe9e0]' : 'bg-white'}`}
+          className={`bubble min-w-0 rounded-md border border-rule px-3 py-2 ${message.mine ? 'bg-(--color-mine)' : 'bg-field'}`}
           style={drag ? { transform: `translateX(${drag}px)` } : undefined}
         >
           <p className="text-sm text-muted">

@@ -15,7 +15,11 @@ export async function check(page: Page, name: string, problems: string[], { full
     const found = await page.evaluate(() => {
       const issues: string[] = [];
       const extra = document.documentElement.scrollWidth - window.innerWidth;
-      if (extra > 1) issues.push(`scrolls sideways by ${extra}px`);
+      if (extra > 1) {
+        // Name what sticks out, so the fault can be found.
+        const culprit = [...document.querySelectorAll('body *')].filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5).at(-1);
+        issues.push(`scrolls sideways by ${extra}px: ${culprit?.outerHTML.slice(0, 120)}`);
+      }
       for (const el of document.querySelectorAll('button, select, textarea, input:not([type=hidden]), a.btn, a.linkish, summary, nav a, [role=option]')) {
         // A checkbox or radio is tapped through its label.
         const target = el.matches('[type=checkbox], [type=radio]') ? (el.closest('label') ?? el) : el;

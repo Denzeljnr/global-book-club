@@ -4,7 +4,9 @@ import { Countdown } from '@/components/Countdown';
 import { Cover } from '@/components/Cover';
 import { Page } from '@/components/Page';
 import { ReportBook } from '@/components/ReportBook';
-import { Stars } from '@/components/Stars';
+import { Bookshelf } from '@/components/Bookshelf';
+import { NewBook } from '@/components/NewBook';
+import { Ornament } from '@/components/Ornament';
 import { requireUser } from '@/lib/server-user';
 import { getDashboard } from '@/server/services/dashboard';
 import { getSettings } from '@/server/services/cycles';
@@ -46,7 +48,9 @@ export default async function DashboardPage() {
 
       {current && book ? (
         <section aria-labelledby="current" className="mt-6 grid gap-6 sm:grid-cols-[13rem_1fr]">
-          <div className="shelf mx-auto w-52 self-start sm:mx-0"><Cover book={book} /></div>
+          <div className="shelf mx-auto w-52 self-start sm:mx-0">
+            <NewBook id={current.groupId} title={book.title}><Cover book={book} /></NewBook>
+          </div>
           <div className="flex flex-col gap-3">
             <div>
               <h2 id="current">{book.title}</h2>
@@ -65,7 +69,7 @@ export default async function DashboardPage() {
               <BookActions book={book} />
               <Link href={`/discussion/${current.groupId}`} className="btn btn-quiet">
                 Join discussion
-                {current.unread ? <span className="rounded-full bg-walnut px-2 text-white">{current.unread} unread</span> : null}
+                {current.unread ? <span className="badge">{current.unread} unread</span> : null}
                 {current.mentioned ? <span className="mentioned">mentioned you</span> : null}
               </Link>
             </div>
@@ -107,7 +111,7 @@ export default async function DashboardPage() {
                       <BookActions book={read.book} />
                       <Link href={`/discussion/${read.groupId}`} className="btn btn-quiet">
                         Join discussion
-                        {read.unread ? <span className="rounded-full bg-walnut px-2 text-white">{read.unread} unread</span> : null}
+                        {read.unread ? <span className="badge">{read.unread} unread</span> : null}
                         {read.mentioned ? <span className="mentioned">mentioned you</span> : null}
                       </Link>
                     </div>
@@ -121,30 +125,25 @@ export default async function DashboardPage() {
         </section>
       ) : null}
 
-      <section className="section mt-10" aria-labelledby="history">
+      <Ornament />
+
+      <section aria-labelledby="history">
         <h2 id="history">Reading history</h2>
-        {history.length ? (
-          <ul className="mt-4 grid gap-6 md:grid-cols-2">
-            {history.map((entry) => (
-              <li key={`${entry.groupId}`} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-4 sm:grid-cols-[5.5rem_minmax(0,1fr)]">
-                <div className="self-start"><Cover book={entry.book} /></div>
-                <div>
-                  <h3>{entry.book.title}</h3>
-                  <p className="hint">{entry.book.author}, {entry.cycleLabel}</p>
-                  <Stars bookId={entry.book.id} title={entry.book.title} initial={entry.stars} />
-                  <div className="flex flex-wrap items-center gap-x-4">
-                    {entry.book.canRead ? <Link href={`/read/${entry.book.id}`} className="linkish">Read again</Link> : null}
-                    {entry.book.canDownload ? <a href={`/api/books/${entry.book.id}/file`} className="linkish" download>Download</a> : null}
-                    <Link href={`/discussion/${entry.groupId}`} className="linkish">Past discussion</Link>
-                    {entry.mentioned ? <span className="mentioned">mentioned you</span> : null}
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-2">Books you finish a month with will stand here, ready to rate.</p>
-        )}
+        <Bookshelf
+          empty="The shelf is waiting. Books you finish a month with will stand here, ready to rate."
+          books={history.map((entry) => ({
+            key: entry.groupId,
+            bookId: entry.book.id,
+            title: entry.book.title,
+            coverImage: entry.book.coverImage,
+            note: `${entry.book.author}, ${entry.cycleLabel}`,
+            stars: entry.stars,
+            groupId: entry.groupId,
+            canRead: entry.book.canRead,
+            canDownload: entry.book.canDownload,
+            mentioned: entry.mentioned,
+          }))}
+        />
       </section>
 
       <section className="section" aria-labelledby="about">
