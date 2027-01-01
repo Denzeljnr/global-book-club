@@ -31,3 +31,5 @@ the table owner, which is not affected.
 - Chat messages have a 20 second fallback poll in case a live signal is lost.
 - Deleting a message erases its text, including from the database.
 - Password reset links for the admin account cannot be generated from the panel.
+- With Supabase Realtime, a member suspended mid-session may still receive the empty "changed" signal until the page is reloaded. Every fetch is refused, so nothing is disclosed.
+- Starter books are added once. A book the admin deletes does not come back on the next deploy.

@@ -13,6 +13,7 @@ import { POST as startUploadRoute } from '@/app/api/admin/uploads/route';
 import { PUT as partRoute } from '@/app/api/admin/uploads/[uploadId]/parts/[index]/route';
 import { POST as finishRoute } from '@/app/api/admin/uploads/[uploadId]/finish/route';
 import { openReader } from '@/server/services/reading';
+import { seedBooks } from '@/server/seed';
 import { createBooks, createMember, cookieFor, genreIds, params, request, resetDatabase } from '../helpers';
 import { epub, pdf, zip } from '../fixtures';
 
@@ -52,6 +53,19 @@ describe('accepted files', () => {
     const txt = await db().bookChapter.findMany({ where: { bookId: txtBookId }, orderBy: { order: 'asc' } });
     expect(txt[0]).toMatchObject({ title: 'CHAPTER I' });
     expect(txt[0]!.html).toContain('&lt;dark&gt;');
+  });
+});
+
+describe('starter books', () => {
+  it('seeds 24 readable books across 8 genres, once', async () => {
+    expect(await seedBooks()).toEqual({ created: 24, files: 24, missing: [] });
+    const genres = await db().genre.findMany({ select: { _count: { select: { books: true } } } });
+    expect(genres).toHaveLength(8);
+    expect(genres.every((g) => g._count.books >= 3)).toBe(true);
+    const book = await db().book.findFirstOrThrow({ where: { slug: 'dracula' } });
+    await db().book.delete({ where: { id: book.id } });
+    expect(await seedBooks()).toEqual({ created: 0, files: 0, missing: [] });
+    expect(await db().book.count()).toBe(23);
   });
 });
 

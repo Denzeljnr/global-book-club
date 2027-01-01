@@ -30,6 +30,8 @@ export async function seedGenres() {
 
 /** Idempotent: existing books (and any changes the admin made to them) are left alone. */
 export async function seedBooks(): Promise<{ created: number; files: number; missing: string[] }> {
+  // Once the whole list has been added, later runs do nothing.
+  if ((await getSettings()).booksSeededAt) return { created: 0, files: 0, missing: [] };
   const books = JSON.parse(await readFile(path.join(root, 'books.json'), 'utf8')) as SeedBook[];
   const genres = new Map((await db().genre.findMany()).map((g) => [g.slug, g.id]));
   let created = 0;
@@ -64,6 +66,7 @@ export async function seedBooks(): Promise<{ created: number; files: number; mis
       } else missing.push(entry.slug);
     }
   }
+  await db().appSetting.update({ where: { id: 1 }, data: { booksSeededAt: new Date() } });
   return { created, files, missing };
 }
 

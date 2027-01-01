@@ -48,12 +48,15 @@ export async function createBook(adminId: string, input: BookInput) {
 }
 
 export async function updateBook(adminId: string, bookId: string, input: BookInput) {
-  const before = await db().book.findUnique({ where: { id: bookId }, select: { rightsBasis: true } });
+  const before = await db().book.findUnique({ where: { id: bookId }, select: { rightsBasis: true, coverImage: true } });
   if (!before) throw notFound('That book');
   if (input.rightsBasis !== 'no_file' && input.rightsBasis !== before.rightsBasis && !input.rightsConfirmed) {
     throw needsConfirmation();
   }
-  await db().book.update({ where: { id: bookId }, data: toData(input), select: { id: true } });
+  // Clearing the address field removes a cover that came from an address.
+  const removeCover = input.coverUrl === '' && before.coverImage?.startsWith('https://');
+  const data = { ...toData(input), ...(removeCover ? { coverImage: null } : {}) };
+  await db().book.update({ where: { id: bookId }, data, select: { id: true } });
   await audit(adminId, 'book.update', bookId);
 }
 

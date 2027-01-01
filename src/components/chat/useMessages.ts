@@ -160,8 +160,10 @@ export function useMessages(groupId: string) {
     const first = ordered[0];
     if (!first) return;
     const page = await api<Page>(`${base}/messages?before=${first.id}`);
-    // Older messages must not move the catch-up point backwards, and merge only moves it forwards.
+    // The catch-up point belongs to the newest messages; fetching history must not move it.
+    const before = since.current;
     merge(page.messages);
+    since.current = before;
     setHasOlder(page.hasMore);
   }, [base, merge, ordered]);
 
@@ -177,7 +179,7 @@ export function useMessages(groupId: string) {
         // The catch-up point is only advanced by fetches, so nothing sent meanwhile is skipped.
         const before = since.current;
         merge([result.message]);
-        since.current = before || result.message.updatedAt;
+        since.current = before;
       } catch (failure) {
         setPending((list) =>
           list.map((p) => (p.clientId === message.clientId ? { ...p, failed: true, error: (failure as Error).message } : p)),

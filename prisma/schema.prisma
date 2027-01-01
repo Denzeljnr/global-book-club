@@ -330,6 +330,7 @@ model AppSetting {
   id              Int      @id @default(1)
   automaticCycles Boolean  @default(true)
   maxGroupSize    Int      @default(20)
+  booksSeededAt   DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 }

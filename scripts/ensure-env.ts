@@ -21,7 +21,7 @@ export function ensureEnvFile(): void {
         'APP_URL=http://localhost:3000',
         '',
       ].join('\n'),
-      { flag: 'wx' }, // never overwrite
+      { flag: 'wx', mode: 0o600 }, // never overwrite; readable only by its owner
     );
     console.log('Created .env. Your local admin email and initial password are in that file.');
   } catch (error) {
