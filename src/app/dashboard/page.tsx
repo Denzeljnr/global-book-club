@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Countdown } from '@/components/Countdown';
 import { Cover } from '@/components/Cover';
 import { Page } from '@/components/Page';
+import { ReportBook } from '@/components/ReportBook';
 import { Stars } from '@/components/Stars';
 import { requireUser } from '@/lib/server-user';
 import { getDashboard } from '@/server/services/dashboard';
@@ -35,13 +36,13 @@ export default async function DashboardPage() {
   const user = await requireUser();
   const data = await getDashboard(user.id);
   const { automaticCycles } = await getSettings();
-  const { current, cycle, history, preferences } = data;
+  const { current, cycle, history, preferences, clubReads, inGeneralClub } = data;
   const book = current?.book;
 
   return (
     <Page>
       <h1 className="mb-1">Hello, {user.name}</h1>
-      {cycle ? <p className="hint">The {cycle.label} read</p> : null}
+      {cycle && inGeneralClub ? <p className="hint">The {cycle.label} read</p> : null}
 
       {current && book ? (
         <section aria-labelledby="current" className="mt-6 grid gap-6 sm:grid-cols-[13rem_1fr]">
@@ -68,13 +69,14 @@ export default async function DashboardPage() {
                 {current.mentioned ? <span className="mentioned">mentioned you</span> : null}
               </Link>
             </div>
+            <ReportBook bookId={book.id} title={book.title} />
             <p className="hint">
               {current.readers === 1 ? 'You are the first in your group.' : `You are reading with ${current.readers - 1} ${current.readers === 2 ? 'other person' : 'others'}.`}
             </p>
             {cycle ? <Countdown endsAt={cycle.endsAt.toISOString()} label={automaticCycles ? 'Your next book arrives' : 'This read ends'} /> : null}
           </div>
         </section>
-      ) : (
+      ) : !inGeneralClub ? null : (
         <section className="sheet mt-6 max-w-xl">
           <h2>{preferences?.completedAt ? 'You are on the list' : 'No book yet'}</h2>
           <p className="mt-2">
@@ -87,6 +89,37 @@ export default async function DashboardPage() {
           {!preferences?.completedAt ? <Link href="/profile" className="btn mt-3">Add preferences</Link> : null}
         </section>
       )}
+
+      {clubReads.length || !inGeneralClub ? (
+        <section className="section mt-8" aria-labelledby="clubs">
+          <h2 id="clubs">In your clubs</h2>
+          {clubReads.length ? (
+            <ul className="mt-4 grid gap-6 md:grid-cols-2">
+              {clubReads.map((read) => (
+                <li key={read.groupId} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-4">
+                  <div className="self-start"><Cover book={read.book} /></div>
+                  <div className="flex flex-col gap-2">
+                    <h3>{read.book.title}</h3>
+                    <p className="hint">
+                      <Link href={`/clubs/${read.clubId}`} className="linkish">{read.clubName}</Link>
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <BookActions book={read.book} />
+                      <Link href={`/discussion/${read.groupId}`} className="btn btn-quiet">
+                        Join discussion
+                        {read.unread ? <span className="rounded-full bg-walnut px-2 text-white">{read.unread} unread</span> : null}
+                        {read.mentioned ? <span className="mentioned">mentioned you</span> : null}
+                      </Link>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2">Your clubs are not reading anything right now. <Link href="/clubs">See your clubs</Link>.</p>
+          )}
+        </section>
+      ) : null}
 
       <section className="section mt-10" aria-labelledby="history">
         <h2 id="history">Reading history</h2>

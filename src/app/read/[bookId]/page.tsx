@@ -6,6 +6,7 @@ import { Page } from '@/components/Page';
 import { Reader } from '@/components/reader/Reader';
 import { requireUser } from '@/lib/server-user';
 import { db } from '@/server/db';
+import { requireGroup, visibleAssignments } from '@/server/services/access';
 import { AppError } from '@/server/errors';
 import { openReader } from '@/server/services/reading';
 import { passageLink } from '@/server/services/passages';
@@ -42,10 +43,11 @@ export default async function ReadPage({
   // Only a passage of this book, from a chat the viewer belongs to, is followed.
   const linked = message.success ? await passageLink(user, message.data, id.data) : null;
   const assignment = linked ?? await db().assignment.findFirst({
-    where: { userId: user.id, bookId: id.data },
+    where: { ...visibleAssignments(user.id), bookId: id.data },
     orderBy: { createdAt: 'desc' },
     select: { groupId: true },
   });
+  const group = assignment ? await requireGroup(user, assignment.groupId) : null;
   return (
     <Reader
       bookId={reader.book.id}
@@ -53,7 +55,7 @@ export default async function ReadPage({
       fileType={reader.fileType}
       chapters={reader.chapters}
       initialPosition={reader.progress?.position ?? null}
-      group={assignment ? { id: assignment.groupId, isAdmin: user.role === 'admin' } : null}
+      group={group ? { id: group.id, isAdmin: group.canModerate } : null}
       visit={linked?.quote ?? null}
     />
   );

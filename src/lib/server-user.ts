@@ -14,11 +14,12 @@ export async function requireUser(options: { withoutPreferences?: boolean } = {}
   if (!user) redirect('/login');
   if (user.mustChangePassword) redirect('/change-password');
   if (!options.withoutPreferences && user.role === 'member') {
-    const done = await db().preference.findFirst({
-      where: { userId: user.id, completedAt: { not: null } },
+    // The genre questions are only needed by people taking part in the general club.
+    const waiting = await db().user.findFirst({
+      where: { id: user.id, inGeneralClub: true, NOT: { preference: { is: { completedAt: { not: null } } } } },
       select: { id: true },
     });
-    if (!done) redirect('/onboarding');
+    if (waiting) redirect('/onboarding');
   }
   return user;
 }

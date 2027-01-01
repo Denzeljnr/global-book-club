@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { db, isUniqueViolation } from '../db';
-import { badRequest, conflict, notFound } from '../errors';
+import { AppError, badRequest, conflict, notFound } from '../errors';
+import { createHash } from 'node:crypto';
 import * as storage from '../adapters/storage';
 import { env } from '../env';
 import { processBookFile } from '../books/process';
@@ -12,6 +13,21 @@ import { detectImageType } from '../books/detect';
 import { MAX_COVER_BYTES, MAX_FILE_BYTES } from '../books/limits';
 import { audit } from './audit';
 import { MIME } from '../books/mime';
+
+/** Supabase's free storage, which uploads must not fill. */
+const CAPACITY_BYTES = 1024 * 1024 * 1024;
+
+export async function storageUse(extra = 0) {
+  const used = (await db().bookFile.aggregate({ _sum: { size: true } }))._sum.size ?? 0;
+  const share = (used + extra) / CAPACITY_BYTES;
+  return { used, percent: Math.round(share * 100), warn: share >= 0.8, full: share >= 0.9 };
+}
+
+/** The admin's book screens cover the general library only. */
+async function requireGeneralBook(bookId: string) {
+  const book = await db().book.findFirst({ where: { id: bookId, clubId: null }, select: { id: true } });
+  if (!book) throw notFound('That book');
+}
 
 const httpsUrl = z.url({ protocol: /^https$/, message: 'Use a full https:// address.' }).max(500);
 
@@ -54,7 +70,7 @@ export async function createBook(adminId: string, input: BookInput) {
 }
 
 export async function updateBook(adminId: string, bookId: string, input: BookInput) {
-  const before = await db().book.findUnique({ where: { id: bookId }, select: { rightsBasis: true, coverImage: true } });
+  const before = await db().book.findFirst({ where: { id: bookId, clubId: null }, select: { rightsBasis: true, coverImage: true } });
   if (!before) throw notFound('That book');
   if (input.rightsBasis !== 'no_file' && input.rightsBasis !== before.rightsBasis && !input.rightsConfirmed) {
     throw needsConfirmation();
@@ -67,12 +83,13 @@ export async function updateBook(adminId: string, bookId: string, input: BookInp
 }
 
 export async function setBookActive(adminId: string, bookId: string, isActive: boolean) {
-  const result = await db().book.updateMany({ where: { id: bookId }, data: { isActive } });
+  const result = await db().book.updateMany({ where: { id: bookId, clubId: null, removedAt: null }, data: { isActive } });
   if (!result.count) throw notFound('That book');
   await audit(adminId, isActive ? 'book.activate' : 'book.deactivate', bookId);
 }
 
 export async function deleteBook(adminId: string, bookId: string) {
+  await requireGeneralBook(bookId);
   const assigned = await db().assignment.count({ where: { bookId } });
   if (assigned || (await db().group.count({ where: { bookId } }))) {
     throw conflict('Members have been assigned this book, so it can only be deactivated.');
@@ -89,6 +106,10 @@ export async function attachFile(bookId: string, bytes: Uint8Array, filename: st
   const book = await db().book.findUnique({ where: { id: bookId }, select: { rightsBasis: true } });
   if (!book) throw notFound('That book');
   if (book.rightsBasis === 'no_file') throw badRequest('Choose a rights basis for this book before adding a file.');
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  if (await db().blockedFile.findUnique({ where: { sha256 } })) {
+    throw badRequest('This file was removed by the site owner and cannot be uploaded.');
+  }
   const { fileType, chapters } = await processBookFile(bytes, filename);
   const previous = await db().bookFile.findUnique({ where: { bookId }, select: { storagePath: true } });
   // A PDF's page texts are only needed if passages have been quoted from this book.
@@ -107,6 +128,7 @@ export async function attachFile(bookId: string, bytes: Uint8Array, filename: st
     filename: filename.slice(-200),
     size: bytes.length,
     storagePath,
+    sha256,
     bytes: storagePath ? null : new Uint8Array(bytes),
   };
   try {
@@ -139,7 +161,10 @@ export const uploadStartSchema = z.object({
  * Says where the browser should PUT the file. With Supabase that is a signed Storage address,
  * because Vercel refuses request bodies over 4.5 MB.
  */
-export async function startUpload(adminId: string, filename: string, size: number) {
+export async function startUpload(adminId: string, filename: string, size: number, localBase = '/api/admin/uploads') {
+  if ((await storageUse(size)).full) {
+    throw new AppError(413, 'The site is nearly out of storage, so uploads are stopped for now.', 'storage_full');
+  }
   const stale = await db().upload.findMany({
     where: { createdAt: { lt: new Date(Date.now() - 86_400_000) } },
     select: { id: true },
@@ -149,7 +174,7 @@ export async function startUpload(adminId: string, filename: string, size: numbe
 
   const { id } = await db().upload.create({ data: { adminId, filename, size }, select: { id: true } });
   const headers: Record<string, string> = { 'content-type': 'application/octet-stream' };
-  if (!storage.usesStorage()) return { uploadId: id, url: `/api/admin/uploads/${id}/content`, headers };
+  if (!storage.usesStorage()) return { uploadId: id, url: `${localBase}/${id}/content`, headers };
   const key = env().SUPABASE_PUBLISHABLE_KEY;
   if (key) headers.apikey = key;
   return { uploadId: id, url: await storage.signedUpload(storage.incomingPath(id)), headers };
@@ -163,10 +188,10 @@ export async function receiveUpload(adminId: string, uploadId: string, bytes: Ui
   await db().upload.update({ where: { id: uploadId }, data: { bytes: new Uint8Array(bytes) }, select: { id: true } });
 }
 
-/** Checks the uploaded file and, if it is acceptable, makes it the book's file. */
-export async function finishUpload(adminId: string, uploadId: string, bookId: string) {
+/** Fetches a person's own upload, hands it to `handle`, and clears it away afterwards. */
+export async function finishUploadFor<T>(userId: string, uploadId: string, handle: (bytes: Uint8Array, filename: string) => Promise<T>) {
   const upload = await db().upload.findFirst({
-    where: { id: uploadId, adminId },
+    where: { id: uploadId, adminId: userId },
     select: { filename: true, size: true, bytes: true },
   });
   if (!upload) throw notFound('That upload');
@@ -174,16 +199,25 @@ export async function finishUpload(adminId: string, uploadId: string, bookId: st
   try {
     const bytes = storage.usesStorage() ? await storage.getObject(incoming) : upload.bytes;
     if (!bytes || bytes.length !== upload.size) throw badRequest('The upload was incomplete. Try again.');
-    const result = await attachFile(bookId, bytes, upload.filename);
-    await audit(adminId, 'book.file', bookId);
-    return result;
+    return await handle(bytes, upload.filename);
   } finally {
     await storage.removeObjects([incoming]);
     await db().upload.deleteMany({ where: { id: uploadId } });
   }
 }
 
+/** Checks the uploaded file and, if it is acceptable, makes it the book's file. */
+export async function finishUpload(adminId: string, uploadId: string, bookId: string) {
+  await requireGeneralBook(bookId);
+  return finishUploadFor(adminId, uploadId, async (bytes, filename) => {
+    const result = await attachFile(bookId, bytes, filename);
+    await audit(adminId, 'book.file', bookId);
+    return result;
+  });
+}
+
 export async function setCover(adminId: string, bookId: string, bytes: Uint8Array) {
+  await requireGeneralBook(bookId);
   if (bytes.length > MAX_COVER_BYTES) throw badRequest('Cover images can be at most 1 MB.');
   const contentType = detectImageType(bytes);
   if (!contentType) throw badRequest('Use a PNG, JPEG or WebP image.');
@@ -205,11 +239,12 @@ export async function setCover(adminId: string, bookId: string, bytes: Uint8Arra
 }
 
 export const getCover = (bookId: string) =>
-  db().bookCover.findUnique({ where: { bookId }, select: { contentType: true, bytes: true } });
+  db().bookCover.findFirst({ where: { bookId, book: { clubId: null } }, select: { contentType: true, bytes: true } });
 
 export async function listBooksForAdmin() {
   const [books, ratings] = await Promise.all([
     db().book.findMany({
+      where: { clubId: null },
       orderBy: { title: 'asc' },
       select: {
         id: true, title: true, author: true, coverImage: true, isActive: true, rightsBasis: true,
@@ -225,8 +260,8 @@ export async function listBooksForAdmin() {
 }
 
 export async function getBookForAdmin(bookId: string) {
-  const book = await db().book.findUnique({
-    where: { id: bookId },
+  const book = await db().book.findFirst({
+    where: { id: bookId, clubId: null },
     select: {
       id: true, title: true, author: true, genreId: true, description: true, coverImage: true, isActive: true,
       readInApp: true, allowDownload: true, externalUrl: true, rightsBasis: true, rightsNote: true,

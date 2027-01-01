@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Group' };
 export default async function AdminGroupPage({ params }: { params: Promise<{ groupId: string }> }) {
   await requireAdmin();
   const id = z.uuid().safeParse((await params).groupId);
-  const group = id.success ? await db().group.findUnique({ where: { id: id.data }, select: { id: true, name: true } }) : null;
+  const group = id.success ? await db().group.findFirst({ where: { id: id.data, cycle: { clubId: null } }, select: { id: true, name: true } }) : null;
   if (!group) notFound();
   const members = await groupMembers(group.id);
   return (

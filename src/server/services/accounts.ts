@@ -6,6 +6,7 @@ import { AppError, badRequest, conflict, forbidden, notFound } from '../errors';
 import { fakeVerify, hashPassword, verifyPassword } from '../auth/password';
 import { mailer } from '../adapters/email';
 import { logError } from '../log';
+import { pauseClubsWithoutHost } from './clubs';
 
 export const emailSchema = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address.').max(200));
 export const passwordSchema = z
@@ -17,13 +18,13 @@ export const nameSchema = z.string().trim().min(1, 'Enter your name.').max(80, '
 const taken = () => conflict('An account with this email already exists. Try logging in.');
 const sessionFields = { id: true, tokenVersion: true, role: true, mustChangePassword: true } as const;
 
-export async function signUp(input: { name: string; email: string; password: string }) {
+export async function signUp(input: { name: string; email: string; password: string; inGeneralClub?: boolean }) {
   const email = emailSchema.parse(input.email);
   // Only the seed may create the admin, so nobody can claim it by registering first.
   if (email === env().ADMIN_EMAIL) throw taken();
   try {
     return await db().user.create({
-      data: { name: input.name, email, passwordHash: await hashPassword(input.password) },
+      data: { name: input.name, email, passwordHash: await hashPassword(input.password), inGeneralClub: input.inGeneralClub },
       select: sessionFields,
     });
   } catch (error) {
@@ -75,6 +76,7 @@ export async function changeName(userId: string, name: string) {
 export async function deleteAccount(userId: string, password: string) {
   const user = await requirePassword(userId, password);
   if (user.role === 'admin') throw forbidden('The admin account cannot be deleted.');
+  await pauseClubsWithoutHost(userId);
   await db().user.delete({ where: { id: userId } });
 }
 

@@ -4,6 +4,7 @@ import { updateSettings } from '@/server/services/admin';
 
 const schema = z.object({
   automaticCycles: z.boolean().optional(),
+  autoApproveClubs: z.boolean().optional(),
   maxGroupSize: z.number().int().min(3, 'Groups need room for at least 3.').max(100).optional(),
 });
 

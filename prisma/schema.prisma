@@ -63,6 +63,114 @@ enum ReportStatus {
   @@schema("app")
 }
 
+enum ClubStatus {
+  pending
+  active
+  paused
+  closed
+  rejected
+
+  @@schema("app")
+}
+
+enum ClubMemberStatus {
+  active
+  left
+  removed
+
+  @@schema("app")
+}
+
+enum BookReportStatus {
+  open
+  dismissed
+  upheld
+
+  @@schema("app")
+}
+
+/// A private club. At most one live hosted club per person: see the partial index in the migration.
+model Club {
+  id             String     @id @default(uuid())
+  /// Null once the Host's account is deleted; the club is then paused.
+  hostId         String?
+  host           User?      @relation("Hosted", fields: [hostId], references: [id], onDelete: SetNull)
+  name           String
+  description    String
+  colour         String
+  emblem         String
+  status         ClubStatus @default(pending)
+  /// Why it was rejected or paused, shown to the Host.
+  reason         String?
+  inviteCode     String?    @unique
+  /// Changes the live channel's name when someone loses access.
+  realtimeEpoch  Int        @default(0)
+  autoApproved   Boolean    @default(false)
+  approvedAt     DateTime?
+  /// Set when the owner upholds a report about this club.
+  strikeAt       DateTime?
+  memberLimit    Int?
+  bookLimit      Int?
+  storageLimitMb Int?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  members  ClubMember[]
+  books    Book[]
+  cycles   Cycle[]
+  warnings HostWarning[]
+
+  @@index([hostId])
+  @@schema("app")
+}
+
+model ClubMember {
+  clubId   String
+  club     Club             @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status   ClubMemberStatus @default(active)
+  joinedAt DateTime         @default(now())
+
+  @@id([clubId, userId])
+  @@index([userId])
+  @@schema("app")
+}
+
+model HostWarning {
+  id        String   @id @default(uuid())
+  clubId    String
+  club      Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  message   String
+  createdAt DateTime @default(now())
+
+  @@index([clubId])
+  @@schema("app")
+}
+
+model BookReport {
+  id         String           @id @default(uuid())
+  bookId     String
+  book       Book             @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  reporterId String
+  reporter   User             @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  reason     String
+  status     BookReportStatus @default(open)
+  createdAt  DateTime         @default(now())
+
+  @@unique([bookId, reporterId])
+  @@index([status, createdAt])
+  @@schema("app")
+}
+
+/// Files removed for breaking the rules; the same bytes cannot be uploaded again.
+model BlockedFile {
+  sha256    String   @id
+  createdAt DateTime @default(now())
+
+  @@schema("app")
+}
+
 model User {
   id                 String    @id @default(uuid())
   name               String
@@ -72,6 +180,7 @@ model User {
   tokenVersion       Int       @default(0)
   mustChangePassword Boolean   @default(false)
   suspendedAt        DateTime?
+  inGeneralClub      Boolean   @default(true)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -86,6 +195,10 @@ model User {
   resetTokens PasswordResetToken[]
   auditLogs   AuditLog[]
   uploads     Upload[]
+  hosted      Club[]       @relation("Hosted")
+  clubs       ClubMember[]
+  bookReports BookReport[]
+  addedBooks  Book[]
 
   @@index([role])
   @@index([createdAt])
@@ -135,6 +248,15 @@ model Book {
   externalUrl   String?
   rightsBasis   RightsBasis @default(no_file)
   rightsNote    String?
+  /// Null for the general library; otherwise only this club can see the book.
+  clubId            String?
+  club              Club?     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  uploadedById      String?
+  uploadedBy        User?     @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  rightsConfirmedAt DateTime?
+  /// Hidden after reports, until the owner reviews them.
+  hiddenAt          DateTime?
+  removedAt         DateTime?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
@@ -146,7 +268,9 @@ model Book {
   progress    ReadingProgress[]
   ratings     Rating[]
   quotes      MessageQuote[]
+  reports     BookReport[]
 
+  @@index([clubId])
   @@index([genreId, isActive])
 
   @@schema("app")
@@ -162,6 +286,7 @@ model BookFile {
   /// Set when the file is in Supabase Storage; otherwise the bytes are here (local development).
   storagePath String?
   bytes       Bytes?
+  sha256      String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -211,13 +336,16 @@ model Upload {
   @@schema("app")
 }
 
-/// At most one active cycle: see the partial unique index in the migration.
+/// A read. At most one active per club, and one for the general club: see the migration.
 model Cycle {
   id        String      @id @default(uuid())
   label     String
   startsAt  DateTime
   endsAt    DateTime
   status    CycleStatus @default(active)
+  /// Null for the general club.
+  clubId    String?
+  club      Club?       @relation(fields: [clubId], references: [id], onDelete: Cascade)
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
 
@@ -225,6 +353,7 @@ model Cycle {
   assignments Assignment[]
 
   @@index([status, endsAt])
+  @@index([clubId])
 
   @@schema("app")
 }
@@ -416,6 +545,7 @@ model AppSetting {
   automaticCycles Boolean  @default(true)
   maxGroupSize    Int      @default(20)
   booksSeededAt   DateTime?
+  autoApproveClubs Boolean @default(false)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

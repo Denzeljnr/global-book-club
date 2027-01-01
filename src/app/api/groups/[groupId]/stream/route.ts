@@ -17,7 +17,12 @@ export const GET = route({ access: 'member' }, async ({ request, params, user })
     start(controller) {
       const send = (text: string) => controller.enqueue(encoder.encode(text));
       // The same thing Supabase Realtime carries in production: an event type and a message id.
-      const changed = (signal: Signal) => send(`data: ${JSON.stringify(signal)}\n\n`);
+      // Access is checked again each time, so someone removed from a club hears nothing more.
+      const changed = async (signal: Signal) => {
+        const allowed = await requireGroup(user, group.id).then(() => true, () => false);
+        if (!allowed) close();
+        else if (!closed) send(`data: ${JSON.stringify(signal)}\n\n`);
+      };
       // Suspension or a password change ends an open connection at the next heartbeat.
       const heartbeat = setInterval(async () => {
         if (await userFromToken(token).catch(() => null)) send(': keep-alive\n\n');

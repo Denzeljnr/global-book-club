@@ -4,6 +4,8 @@ import { ensureAssigned, getPreferences } from './onboarding';
 import { availability } from './reading';
 import { unreadCount, wasMentioned } from './chat';
 import { logError } from '../log';
+import { myClub, visibleAssignments } from './access';
+import { ensureClubReads } from './club-reads';
 
 const bookCard = {
   id: true, title: true, author: true, coverImage: true, description: true, externalUrl: true,
@@ -15,18 +17,20 @@ export async function getDashboard(userId: string) {
   try {
     await ensureCycleIsCurrent();
     await ensureAssigned(userId);
+    await ensureMyClubReads(userId);
   } catch (error) {
     logError('cycle check', error);
   }
-  const [cycle, preferences, assignments, ratings, progress] = await Promise.all([
-    db().cycle.findFirst({ where: { status: 'active' }, select: { id: true, label: true, endsAt: true } }),
+  const [user, cycle, preferences, assignments, ratings, progress] = await Promise.all([
+    db().user.findUniqueOrThrow({ where: { id: userId }, select: { inGeneralClub: true } }),
+    db().cycle.findFirst({ where: { status: 'active', clubId: null }, select: { id: true, label: true, endsAt: true } }),
     getPreferences(userId),
     db().assignment.findMany({
-      where: { userId },
+      where: visibleAssignments(userId),
       orderBy: { cycle: { startsAt: 'desc' } },
       select: {
         cycleId: true, groupId: true,
-        cycle: { select: { label: true, status: true } },
+        cycle: { select: { label: true, status: true, clubId: true, endsAt: true } },
         group: { select: { name: true, _count: { select: { assignments: true } } } },
         book: { select: bookCard },
       },
@@ -36,21 +40,26 @@ export async function getDashboard(userId: string) {
   ]);
   const stars = new Map(ratings.map((r) => [r.bookId, r.stars]));
   const percent = new Map(progress.map((p) => [p.bookId, p.percent]));
-  const active = assignments.find((a) => a.cycle.status === 'active');
+  const describe = async (a: (typeof assignments)[number]) => ({
+    groupId: a.groupId,
+    groupName: a.group.name,
+    clubId: a.cycle.clubId,
+    clubName: a.cycle.clubId ? a.cycle.label : null,
+    endsAt: a.cycle.endsAt,
+    readers: a.group._count.assignments,
+    book: { ...a.book, ...availability(a.book) },
+    percent: percent.get(a.book.id) ?? 0,
+    unread: await unreadCount(userId, a.groupId),
+    mentioned: await wasMentioned(userId, a.groupId),
+  });
+  const active = assignments.filter((a) => a.cycle.status === 'active');
+  const general = active.find((a) => !a.cycle.clubId);
   return {
     cycle,
     preferences,
-    current: active
-      ? {
-          groupId: active.groupId,
-          groupName: active.group.name,
-          readers: active.group._count.assignments,
-          book: { ...active.book, ...availability(active.book) },
-          percent: percent.get(active.book.id) ?? 0,
-          unread: await unreadCount(userId, active.groupId),
-          mentioned: await wasMentioned(userId, active.groupId),
-        }
-      : null,
+    inGeneralClub: user.inGeneralClub,
+    current: general ? await describe(general) : null,
+    clubReads: await Promise.all(active.filter((a) => a.cycle.clubId).map(describe)),
     history: await Promise.all(
       assignments
         .filter((a) => a.cycle.status === 'archived')
@@ -65,9 +74,14 @@ export async function getDashboard(userId: string) {
   };
 }
 
+export async function ensureMyClubReads(userId: string) {
+  const clubs = await db().club.findMany({ where: myClub(userId), select: { id: true } });
+  if (clubs.length) await ensureClubReads(new Date(), clubs.map((c) => c.id));
+}
+
 export async function listDiscussions(userId: string) {
   const rows = await db().assignment.findMany({
-    where: { userId },
+    where: visibleAssignments(userId),
     orderBy: { cycle: { startsAt: 'desc' } },
     select: {
       groupId: true,

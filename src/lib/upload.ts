@@ -1,0 +1,13 @@
+import { api } from './api';
+
+/** Sends a file straight to storage and returns the upload's id, ready to be checked. */
+export async function sendFile(startUrl: string, file: File): Promise<string> {
+  const target = await api<{ uploadId: string; url: string; headers: Record<string, string> }>(startUrl, {
+    method: 'POST',
+    body: { filename: file.name, size: file.size, rightsConfirmed: true },
+  });
+  // Straight to storage: this request does not pass through the site's size limit.
+  const sent = await fetch(target.url, { method: 'PUT', headers: target.headers, body: file }).catch(() => null);
+  if (!sent?.ok) throw new Error('The file did not upload. Check your connection and try again.');
+  return target.uploadId;
+}

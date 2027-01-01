@@ -48,11 +48,19 @@ export const listGenres = () =>
 
 /** Covers members who have preferences but no book, for example after a suspension is lifted. */
 export async function ensureAssigned(userId: string): Promise<void> {
-  const cycle = await db().cycle.findFirst({ where: { status: 'active' }, select: { id: true } });
+  const cycle = await db().cycle.findFirst({ where: { status: 'active', clubId: null }, select: { id: true } });
   if (!cycle) return;
   const has = await db().assignment.findUnique({
     where: { userId_cycleId: { userId, cycleId: cycle.id } },
     select: { id: true },
   });
   if (!has) await withCycleLock((tx) => assignLateJoiner(tx, userId));
+}
+
+/** Turns taking part in the general club on or off. A book already given is kept. */
+export async function setGeneralClub(userId: string, takePart: boolean) {
+  await withCycleLock(async (tx) => {
+    await tx.user.update({ where: { id: userId }, data: { inGeneralClub: takePart } });
+    if (takePart) await assignLateJoiner(tx, userId);
+  });
 }

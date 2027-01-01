@@ -15,6 +15,7 @@ export default async function CyclesPage() {
   await requireAdmin();
   const [cycles, settings] = await Promise.all([
     db().cycle.findMany({
+      where: { clubId: null },
       orderBy: { startsAt: 'desc' },
       take: 24,
       include: { _count: { select: { assignments: true, groups: true } } },

@@ -23,6 +23,8 @@ Hosting was changed by the owner to **Vercel + Supabase**; `docs/DECISIONS.md` o
 ## Rules
 
 - Server-side access checks on every request; refusals for other people's things answer 404.
+- Who may see what is decided in `services/access.ts`. The site admin gets no way into private clubs: no chats, members' pages or books (except the logged moderation route and reported messages).
+- General-club queries must filter `clubId: null` (cycles, books, groups); member queries use `visibleAssignments`.
 - Anything that creates or ends assignments runs inside `withCycleLock`.
 - Tables live in the `app` schema (`@@schema("app")`); every new one needs `ENABLE ROW LEVEL SECURITY` in its migration and no policies. Never use the Supabase Data API.
 - Realtime carries only an event type and message id; never put message text or member data on a channel.

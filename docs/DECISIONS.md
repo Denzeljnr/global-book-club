@@ -41,3 +41,12 @@ on disk was not changed, so where it mentions Render, Neon or `render.yaml`, thi
 - `.env.production.local` is read only by `setup:production`, `backup` and `restore`. Builds and `npm start` stop Next.js from loading env files (`scripts/run.ts`), so run them through npm, not `npx next`.
 - Backups are written by the app's own scripts (JSON rows and files), so PostgreSQL tools are not needed.
 - Cover images and extracted chapter text stay in the database; only original book files are in Storage.
+
+## Private clubs (2027-01-01)
+
+- The admin has no bypass for private clubs. Club books are opened only through `/api/admin/books/[id]/open`, which is logged.
+- A reported club message that its author or Host deletes is kept, unseen by members, until the owner acts on the report.
+- "Starter library" means the seeded books; other general-library books are not offered to clubs.
+- A PDF that is password protected is refused, because it cannot be checked for scripts or attached files.
+- Removing someone changes the club's live channel name; others still connected catch up by the 10-second check until they reload.
+- The one-active-read index was replaced by two (general, and one per club): the only non-additive step in the migration.

@@ -13,10 +13,17 @@ export default async function AdminOverview() {
     ['Members', <Link key="m" href="/admin/members">{data.members}</Link>],
     ['Active groups', <Link key="g" href="/admin/groups">{data.activeGroups}</Link>],
     ['Current read', <Link key="c" href="/admin/cycles">{data.cycle?.label ?? 'None running'}</Link>],
+    ['Club applications', <Link key="a" href="/admin/clubs">{data.applications}</Link>],
+    ['Storage used', <Link key="s" href="/admin/clubs">{data.storage.percent}% of 1 GB</Link>],
     ['Open reports', <Link key="r" href="/admin/reports">{data.openReports}</Link>],
   ];
   return (
     <AdminPage title="Overview">
+      {data.storage.warn ? (
+        <p className="notice notice-error mb-4 max-w-md" role="alert">
+          Storage is {data.storage.percent}% full. {data.storage.full ? 'Uploads are stopped.' : 'Uploads stop at 90%.'}
+        </p>
+      ) : null}
       <dl className="max-w-md">
         {rows.map(([label, value]) => (
           <div key={label} className="flex min-h-11 items-center justify-between border-b border-rule">

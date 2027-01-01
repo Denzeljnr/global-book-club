@@ -130,6 +130,9 @@ const archivedError = () => conflict('This discussion is archived and can no lon
 export async function sendMessage(viewer: Viewer, groupId: string, input: z.infer<typeof sendSchema>) {
   const group = await requireGroup(viewer, groupId);
   if (group.archivedAt) throw archivedError();
+  if (group.clubStatus && group.clubStatus !== 'active') {
+    throw conflict('This club is paused. Messages can be read but not sent.');
+  }
   const existing = () =>
     db().message.findUnique({
       where: { userId_clientId: { userId: viewer.id, clientId: input.clientId } },
@@ -149,7 +152,7 @@ export async function sendMessage(viewer: Viewer, groupId: string, input: z.infe
   }
   // Only members of this group can be tagged, and only where their name really appears.
   const tagged = mentions.length
-    ? (await groupMembers(groupId, { id: { in: mentions, not: viewer.id } })).filter((m) => message.content.includes(`@${m.name}`))
+    ? (await groupMembers(groupId, group.clubId, { id: { in: mentions, not: viewer.id } })).filter((m) => message.content.includes(`@${m.name}`))
     : [];
 
   let row: Row;
@@ -180,17 +183,23 @@ export async function sendMessage(viewer: Viewer, groupId: string, input: z.infe
   return toDto(viewer)(row);
 }
 
-const groupMembers = (groupId: string, where: { id?: { in?: string[]; not?: string } } = {}) =>
+const groupMembers = (groupId: string, clubId: string | null, where: { id?: { in?: string[]; not?: string } } = {}) =>
   db().user.findMany({
-    where: { assignments: { some: { groupId } }, suspendedAt: null, ...where },
+    where: {
+      assignments: { some: { groupId } },
+      suspendedAt: null,
+      // Someone who has left the club is no longer in its chats.
+      ...(clubId ? { clubs: { some: { clubId, status: 'active' } } } : {}),
+      ...where,
+    },
     orderBy: { name: 'asc' },
     select: { id: true, name: true },
   });
 
 /** The people in this group that the viewer can tag. */
 export async function listTaggable(viewer: Viewer, groupId: string) {
-  await requireGroup(viewer, groupId);
-  return groupMembers(groupId, { id: { not: viewer.id } });
+  const group = await requireGroup(viewer, groupId);
+  return groupMembers(groupId, group.clubId, { id: { not: viewer.id } });
 }
 
 async function findMessage(viewer: Viewer, messageId: string) {
@@ -203,16 +212,44 @@ async function findMessage(viewer: Viewer, messageId: string) {
   return message;
 }
 
+/**
+ * People delete their own messages; the admin moderates general chats and a Host their club's.
+ * In a private club the site owner can act only on a message that has been reported.
+ */
 export async function deleteMessage(viewer: Viewer, messageId: string) {
-  const message = await findMessage(viewer, messageId);
+  const message = await db().message.findUnique({
+    where: { id: messageId },
+    select: {
+      id: true, groupId: true, userId: true, deletedAt: true,
+      group: { select: { cycle: { select: { clubId: true } } } },
+      reports: { where: { status: 'open' }, select: { id: true } },
+    },
+  });
+  if (!message) throw notFound('That message');
+  const clubId = message.group.cycle.clubId;
+  const owner = viewer.role === 'admin';
+  const reported = message.reports.length > 0;
+  let canModerate = owner && reported;
+  try {
+    canModerate = (await requireGroup(viewer, message.groupId)).canModerate || canModerate;
+  } catch (error) {
+    if (!canModerate) throw error;
+  }
   const own = message.userId === viewer.id;
-  if (!own && viewer.role !== 'admin') throw forbidden('You can only delete your own messages.');
-  if (message.deletedAt) return;
+  if (!own && !canModerate) throw forbidden('You can only delete your own messages.');
+  const ownerReview = owner && reported && clubId !== null;
+  if (message.deletedAt && !ownerReview) return;
+  // A reported club message is kept, unseen by members, until the owner has looked at it.
+  const keep = clubId !== null && reported && !owner;
   await db().$transaction(async (tx) => {
-    await tx.message.update({ where: { id: messageId }, data: { deletedAt: new Date(), content: '' } });
-    await tx.messageReport.updateMany({ where: { messageId, status: 'open' }, data: { status: 'removed' } });
+    await tx.message.update({
+      where: { id: messageId },
+      data: { deletedAt: message.deletedAt ?? new Date(), ...(keep ? {} : { content: '' }) },
+    });
+    if (!keep) await tx.messageReport.updateMany({ where: { messageId, status: 'open' }, data: { status: 'removed' } });
     // Replies show the original, so readers catching up must fetch them again too.
     await tx.message.updateMany({ where: { replyToId: messageId }, data: { updatedAt: new Date() } });
+    if (ownerReview) await tx.club.update({ where: { id: clubId }, data: { strikeAt: new Date() } });
     if (!own) await audit(viewer.id, 'message.delete', messageId, tx);
   });
   await realtime().publish(message.groupId, { type: 'message.deleted', id: messageId });

@@ -20,6 +20,6 @@ The copy of `PROMPT.md` on disk still says Render + Neon; see `docs/DECISIONS.md
 
 - [x] Part A: replies, tags, message menu, progress bar
 - [x] Part A2: discuss a passage
-- [ ] Part B: private clubs
+- [x] Part B: private clubs
 - [ ] Part C: design
 - [ ] Finish: security and correctness review, report

@@ -28,6 +28,7 @@ export async function getSettings(tx: Tx = db()) {
 
 const eligibleWhere = {
   suspendedAt: null,
+  inGeneralClub: true,
   preference: { is: { completedAt: { not: null }, genres: { some: {} } } },
 } as const;
 
@@ -52,7 +53,8 @@ async function loadMembers(tx: Tx, userId?: string): Promise<SelectionMember[]> 
 
 const loadBooks = (tx: Tx) =>
   tx.book.findMany({
-    where: { isActive: true },
+    // The general club reads only from the general library.
+    where: { isActive: true, clubId: null, hiddenAt: null },
     orderBy: [{ createdAt: 'asc' }, { title: 'asc' }],
     select: { id: true, genreId: true, title: true },
   });
@@ -96,7 +98,8 @@ async function archiveCycle(tx: Tx, cycleId: string, now: Date) {
   await tx.group.updateMany({ where: { cycleId }, data: { archivedAt: now } });
 }
 
-const activeCycle = (tx: Tx) => tx.cycle.findFirst({ where: { status: 'active' } });
+// The general club's cycle. Private clubs' reads are handled in club-reads.ts.
+const activeCycle = (tx: Tx) => tx.cycle.findFirst({ where: { status: 'active', clubId: null } });
 
 export async function previewCycle(selector: BookSelector = selectBooks) {
   return withCycleLock(async (tx) => {
@@ -161,7 +164,7 @@ export async function ensureCycleIsCurrent(now = new Date()): Promise<'unchanged
   const known = cache.gbcCycleEnd;
   if (known && now.getTime() < known.endsAt && Date.now() - known.checkedAt < 60_000) return 'unchanged';
 
-  const current = await db().cycle.findFirst({ where: { status: 'active' }, select: { id: true, endsAt: true } });
+  const current = await db().cycle.findFirst({ where: { status: 'active', clubId: null }, select: { id: true, endsAt: true } });
   if (!current || current.endsAt > now) {
     rememberEnd(current?.endsAt ?? null);
     return 'unchanged';

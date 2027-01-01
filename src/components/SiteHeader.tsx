@@ -7,6 +7,7 @@ export async function SiteHeader() {
   const links = user
     ? [
         { href: '/dashboard', label: 'Dashboard' },
+        { href: '/clubs', label: 'My clubs' },
         { href: '/discussion', label: 'Discussion' },
         { href: '/profile', label: 'Profile' },
         ...(user.role === 'admin' ? [{ href: '/admin', label: 'Admin' }] : []),

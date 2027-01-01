@@ -14,9 +14,21 @@ export default function PrivacyPage() {
           <li>Your name, email address and a scrambled (hashed) form of your password.</li>
           <li>Your reading preferences, the books you were assigned, your reading position and your ratings.</li>
           <li>Messages you send in your group, and any reports you make.</li>
+          <li>If you join or host private clubs: which clubs, and any books a Host uploads, with who uploaded them and when.</li>
         </ul>
         <h2>Who can see it</h2>
         <p>People in your group see your name and your messages. The site admin can see member details and group chats in order to run the club and handle reports.</p>
+        <h2>Private clubs</h2>
+        <p>
+          A private club’s members, books, chats and files are shown only to that club’s members. The site’s admin screens do not
+          show private chats. If someone reports a message, the site owner sees that message, who sent it, when, and the reason
+          given. The owner can open books uploaded to a club to check reports or rule breaking, and each opening is logged.
+        </p>
+        <p>
+          Private chats are <strong>not end-to-end encrypted</strong>. Whoever operates the site controls the database and could
+          technically read what is stored in it. Do not share anything there that must stay secret.
+        </p>
+        <p>Anyone holding a club’s invite link can see its name, description, colour and emblem, and nothing else.</p>
         <h2>Cookies</h2>
         <p>We set one cookie to keep you logged in. There are no advertising or tracking cookies.</p>
         <h2>Services we rely on</h2>

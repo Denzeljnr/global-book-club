@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { env } from '@/server/env';
 import { logError } from '@/server/log';
 import { ensureCycleIsCurrent } from '@/server/services/cycles';
+import { ensureClubReads } from '@/server/services/club-reads';
 
 function authorised(request: Request): boolean {
   const given = Buffer.from(request.headers.get('authorization') ?? '');
@@ -13,7 +14,9 @@ function authorised(request: Request): boolean {
 async function tick(request: Request) {
   if (!authorised(request)) return Response.json({ error: 'Not allowed.' }, { status: 401 });
   try {
-    return Response.json({ result: await ensureCycleIsCurrent() });
+    const result = await ensureCycleIsCurrent();
+    await ensureClubReads();
+    return Response.json({ result });
   } catch (error) {
     logError('cycle tick', error);
     return Response.json({ error: 'The cycle could not be updated.' }, { status: 500 });

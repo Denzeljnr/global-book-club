@@ -3,13 +3,19 @@ import { ApiForm, Field } from '@/components/Form';
 import { Page } from '@/components/Page';
 import { PreferencesForm } from '@/components/PreferencesForm';
 import { requireUser } from '@/lib/server-user';
+import { ActionButton } from '@/components/ActionButton';
+import { db } from '@/server/db';
 import { getPreferences, listGenres } from '@/server/services/onboarding';
 
 export const metadata: Metadata = { title: 'Profile' };
 
 export default async function ProfilePage() {
   const user = await requireUser();
-  const [preferences, genres] = await Promise.all([getPreferences(user.id), listGenres()]);
+  const [preferences, genres, { inGeneralClub: takePart }] = await Promise.all([
+    getPreferences(user.id),
+    listGenres(),
+    db().user.findUniqueOrThrow({ where: { id: user.id }, select: { inGeneralClub: true } }),
+  ]);
   return (
     <Page>
       <div className="max-w-xl">
@@ -20,6 +26,20 @@ export default async function ProfilePage() {
             <Field label="Name" name="name" defaultValue={user.name} required maxLength={80} />
           </ApiForm>
           <p className="hint mt-3">Email: {user.email}</p>
+        </section>
+        <section className="section">
+          <h2 className="mb-2">The general club</h2>
+          <p className="mb-3">
+            {takePart ? 'You are taking part: one book every month.' : 'You are not taking part.'}
+          </p>
+          <ActionButton
+            action="/api/general"
+            method="PUT"
+            body={{ takePart: !takePart }}
+            label={takePart ? 'Stop taking part' : 'Join the general club'}
+            confirm={takePart ? 'Stop getting a book each month? You keep the books you already have.' : undefined}
+            quiet={takePart}
+          />
         </section>
         <section className="section">
           <h2 className="mb-2">Reading preferences</h2>

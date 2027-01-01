@@ -1,16 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { api } from '@/lib/api';
 
 type FieldProps = React.InputHTMLAttributes<HTMLInputElement> & { label: string; name: string; hint?: string };
 
 export function Field({ label, hint, name, ...input }: FieldProps) {
+  // Its own id, because the same form can appear many times on a page.
+  const id = useId();
   return (
     <div className="field">
-      <label htmlFor={name}>{label}</label>
-      <input id={name} name={name} className="input" aria-describedby={hint ? `${name}-hint` : undefined} {...input} />
-      {hint ? <span id={`${name}-hint`} className="hint">{hint}</span> : null}
+      <label htmlFor={id}>{label}</label>
+      <input id={id} name={name} className="input" aria-describedby={hint ? `${id}-hint` : undefined} {...input} />
+      {hint ? <span id={`${id}-hint`} className="hint">{hint}</span> : null}
     </div>
   );
 }

@@ -5,6 +5,7 @@ const SECTIONS = [
   ['/admin', 'Overview'],
   ['/admin/books', 'Books'],
   ['/admin/members', 'Members'],
+  ['/admin/clubs', 'Clubs'],
   ['/admin/groups', 'Groups'],
   ['/admin/reports', 'Reports'],
   ['/admin/cycles', 'Cycles'],
