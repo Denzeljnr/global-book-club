@@ -16,16 +16,23 @@ function readCertificate(file: string): string | null {
 }
 
 /**
- * TLS for Supabase's poolers. Their certificates come from Supabase's own authority, so the server
- * can only be verified when that certificate is in the project; without it traffic is encrypted only.
+ * TLS for Supabase's poolers. Their certificates come from Supabase's own authority, so that
+ * certificate must be in the project. Without it the connection is refused, unless
+ * DATABASE_TLS_UNVERIFIED=1 explicitly accepts encryption without checking who is answering.
  */
 export function connectionOptions(url: string, caFile = path.resolve(CA_FILE)): { connectionString: string; ssl?: Ssl } {
   const parsed = new URL(url);
   if (!/\.supabase\.(com|co)$/.test(parsed.hostname)) return { connectionString: url };
   // Settings in the address would override the ones below.
   for (const name of ['ssl', 'sslmode', 'sslrootcert', 'sslcert', 'sslkey']) parsed.searchParams.delete(name);
+  const connectionString = parsed.toString();
   const ca = readCertificate(caFile);
-  return { connectionString: parsed.toString(), ssl: ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false } };
+  if (ca?.trim()) return { connectionString, ssl: { ca, rejectUnauthorized: true } };
+  if (process.env.DATABASE_TLS_UNVERIFIED !== '1') {
+    throw new Error(`${CA_FILE} is missing. Download the certificate from Supabase (see docs/DEPLOY.md) and save it there.`);
+  }
+  console.warn('DATABASE_TLS_UNVERIFIED=1: the database server is not being verified.');
+  return { connectionString, ssl: { rejectUnauthorized: false } };
 }
 
 /** Problems with a pair of hosted connection strings. Never includes the strings themselves. */

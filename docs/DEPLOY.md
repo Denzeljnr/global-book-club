@@ -36,12 +36,21 @@ app's own secrets already generated. Open it in a text editor and fill in the bl
 - Never commit, send or paste this file. Git and Vercel are set to ignore it, and local development,
   builds and tests do not load it.
 
-### Recommended: the database certificate
+### The database certificate (required)
 
 In Supabase, **Project Settings > Database > SSL Configuration > Download certificate**. Save it in the
 project folder as `certs/supabase-ca.crt`, then commit and push it (it is a public certificate, not a
-secret). The app then verifies that it is really talking to your database. Without it the connection is
-encrypted, but an attacker between the site and Supabase could impersonate the database.
+secret):
+
+```
+git add certs/supabase-ca.crt
+git commit -m "Add the Supabase database certificate"
+git push
+```
+
+The app uses it to check that it is really talking to your database, and refuses to connect without it.
+If connections fail with a certificate error even with this file, adding `DATABASE_TLS_UNVERIFIED=1` to
+the settings file and Vercel skips the check: traffic stays encrypted, but the server is not verified.
 
 ## 3. Prepare and test Supabase
 
@@ -130,6 +139,7 @@ use **Deployments > ... > Rollback** (this does not undo database changes).
 | `P1001` (cannot reach database) | Check `DIRECT_URL` is the **Session pooler** string and the project is not paused |
 | `password authentication failed` | The username must be `postgres.<project-ref>`; recheck the password |
 | `prepared statement already exists` | `DIRECT_URL` points at port 6543; migrations need 5432 |
+| `supabase-ca.crt is missing` | Download the certificate (step 3) and save it as `certs/supabase-ca.crt`; push it before deploying |
 | `FAILED live signals` | Turn on **Realtime > Settings > Allow public access** and check the publishable key |
 | `FAILED private file storage` | Check `SUPABASE_URL` and the secret key |
 | "This request came from another site" | `APP_URL` does not match the address you are using |
