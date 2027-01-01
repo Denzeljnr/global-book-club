@@ -15,6 +15,8 @@ const config: NextConfig = {
   serverExternalPackages: ['@node-rs/argon2', 'pg'],
   devIndicators: false,
   agentRules: false,
+  // The database certificate is read at run time.
+  outputFileTracingIncludes: { '/*': ['./certs/**'] },
   outputFileTracingExcludes: { '/*': ['./.data/**', './seed/books/**'] },
 };
 

@@ -175,8 +175,16 @@ describe('hosted database settings', () => {
     expect(databaseUrlProblems(pooler(5432), pooler(6543))).toHaveLength(2);
     const direct = 'postgresql://postgres:pw@db.ref.supabase.co:5432/postgres';
     expect(databaseUrlProblems(direct, direct).join()).toMatch(/IPv6/);
-    expect(connectionOptions(`${pooler(6543)}?sslmode=require`)).toEqual({ connectionString: pooler(6543), ssl: { rejectUnauthorized: false } });
     expect(connectionOptions('postgresql://localhost/x')).toEqual({ connectionString: 'postgresql://localhost/x' });
+  });
+
+  it('verifies the server when the Supabase certificate is there', async () => {
+    const { writeFile } = await import('node:fs/promises');
+    const certificate = path.join(folder, 'ca.crt');
+    const address = `${pooler(6543)}?sslmode=require&sslrootcert=other`;
+    expect(connectionOptions(address, certificate)).toEqual({ connectionString: pooler(6543), ssl: { rejectUnauthorized: false } });
+    await writeFile(certificate, 'CERT');
+    expect(connectionOptions(address, certificate)).toEqual({ connectionString: pooler(6543), ssl: { ca: 'CERT', rejectUnauthorized: true } });
   });
 
   it('never migrates or seeds from a preview build', async () => {

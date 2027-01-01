@@ -21,7 +21,7 @@ on disk was not changed, so where it mentions Render, Neon or `render.yaml`, thi
 - App tables are in the `app` schema, which the Data API does not serve. The Data API is also switched off on the project, and nothing here uses it.
 - Every table, including the migration history in `public`, has row level security with no policies. `anon` and `authenticated` have no privileges. The app connects as the table owner, which is not affected. New migrations must keep this true; a test checks it.
 - A secret key placed in `SUPABASE_PUBLISHABLE_KEY` is refused at startup, because that value is sent to browsers.
-- Pooler connections are encrypted, but the server certificate is not verified: Supabase signs it with its own authority, which Node does not trust.
+- The app verifies the database server when `certs/supabase-ca.crt` is present. Without it, connections are encrypted but the server is not verified, because Supabase signs with its own authority. Migrations (Prisma's engine, session pooler) are encrypted without verification either way.
 - Signed upload addresses last two hours (fixed by Supabase). Each is for one new file in `incoming/`, which the server re-checks and rewrites before use.
 
 ## Other decisions

@@ -1,6 +1,6 @@
 // npm run setup:production — prepares the live Supabase project. Safe to run again.
 import { randomUUID } from 'node:crypto';
-import { databaseUrlProblems, connectionOptions, isSecretKey } from '@/server/database-url';
+import { CA_FILE, databaseUrlProblems, connectionOptions, isSecretKey } from '@/server/database-url';
 import { createProductionEnv, loadSettings, option, PRODUCTION_ENV_FILE } from './production-env';
 import { run } from './run';
 
@@ -34,6 +34,9 @@ const { seedAll } = await import('@/server/seed');
 const { checks } = await import('./production-checks');
 
 env();
+if (!connectionOptions(DATABASE_URL!).ssl?.rejectUnauthorized) {
+  console.log(`Note: ${CA_FILE} is missing, so the database connection is encrypted but the server is not verified.`);
+}
 console.log('1. Applying database migrations');
 if ((await run('prisma', ['migrate', 'deploy'])) !== 0) process.exit(1);
 

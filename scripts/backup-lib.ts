@@ -35,7 +35,8 @@ function fileIn(directory: string, storagePath: string): string {
 }
 
 export async function backup(config: ClientConfig, directory: string): Promise<Manifest> {
-  await mkdir(path.join(directory, 'tables'), { recursive: true });
+  // Personal data: readable only by its owner (on Windows the folder's own permissions apply).
+  await mkdir(path.join(directory, 'tables'), { recursive: true, mode: 0o700 });
   const client = await connect(config);
   try {
     // One snapshot, so the tables agree with each other even while the site is in use.
@@ -59,7 +60,7 @@ export async function backup(config: ClientConfig, directory: string): Promise<M
           if (page.rows.length < PAGE) return;
         }
       }
-      await pipeline(Readable.from(rows()), createGzip(), createWriteStream(path.join(directory, 'tables', `${name}.jsonl.gz`)));
+      await pipeline(Readable.from(rows()), createGzip(), createWriteStream(path.join(directory, 'tables', `${name}.jsonl.gz`), { mode: 0o600 }));
       manifest.tables[name] = count;
     }
     manifest.files = await names(client, `SELECT "storagePath" AS name FROM app."BookFile" WHERE "storagePath" IS NOT NULL`);
@@ -71,11 +72,11 @@ export async function backup(config: ClientConfig, directory: string): Promise<M
       const bytes = await getObject(storagePath);
       if (!bytes) throw new Error(`Missing from storage: ${storagePath}`);
       const target = fileIn(directory, storagePath);
-      await mkdir(path.dirname(target), { recursive: true });
-      await writeFile(target, bytes);
+      await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+      await writeFile(target, bytes, { mode: 0o600 });
     }
     // Written last: a folder with a manifest is a complete backup.
-    await writeFile(path.join(directory, 'manifest.json'), JSON.stringify(manifest, null, 2));
+    await writeFile(path.join(directory, 'manifest.json'), JSON.stringify(manifest, null, 2), { mode: 0o600 });
     return manifest;
   } finally {
     await client.end();

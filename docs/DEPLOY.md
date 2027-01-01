@@ -36,6 +36,13 @@ app's own secrets already generated. Open it in a text editor and fill in the bl
 - Never commit, send or paste this file. Git and Vercel are set to ignore it, and local development,
   builds and tests do not load it.
 
+### Recommended: the database certificate
+
+In Supabase, **Project Settings > Database > SSL Configuration > Download certificate**. Save it in the
+project folder as `certs/supabase-ca.crt`, then commit and push it (it is a public certificate, not a
+secret). The app then verifies that it is really talking to your database. Without it the connection is
+encrypted, but an attacker between the site and Supabase could impersonate the database.
+
 ## 3. Prepare and test Supabase
 
 ```

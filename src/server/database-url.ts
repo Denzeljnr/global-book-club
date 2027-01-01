@@ -1,10 +1,31 @@
-/** Supabase's poolers expect TLS, and their certificates are issued by Supabase's own authority. */
-export function connectionOptions(url: string): { connectionString: string; ssl?: { rejectUnauthorized: false } } {
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+/** Supabase's public root certificate, downloaded from the dashboard (see docs/DEPLOY.md). */
+export const CA_FILE = path.join('certs', 'supabase-ca.crt');
+
+type Ssl = { ca: string; rejectUnauthorized: true } | { rejectUnauthorized: false };
+
+function readCertificate(file: string): string | null {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+/**
+ * TLS for Supabase's poolers. Their certificates come from Supabase's own authority, so the server
+ * can only be verified when that certificate is in the project; without it traffic is encrypted only.
+ */
+export function connectionOptions(url: string, caFile = path.resolve(CA_FILE)): { connectionString: string; ssl?: Ssl } {
   const parsed = new URL(url);
   if (!/\.supabase\.(com|co)$/.test(parsed.hostname)) return { connectionString: url };
-  // "sslmode" in the address would override the setting below.
-  parsed.searchParams.delete('sslmode');
-  return { connectionString: parsed.toString(), ssl: { rejectUnauthorized: false } };
+  // Settings in the address would override the ones below.
+  for (const name of ['ssl', 'sslmode', 'sslrootcert', 'sslcert', 'sslkey']) parsed.searchParams.delete(name);
+  const ca = readCertificate(caFile);
+  return { connectionString: parsed.toString(), ssl: ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false } };
 }
 
 /** Problems with a pair of hosted connection strings. Never includes the strings themselves. */
