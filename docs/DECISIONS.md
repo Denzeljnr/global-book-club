@@ -57,3 +57,12 @@ on disk was not changed, so where it mentions Render, Neon or `render.yaml`, thi
 - A club book's cover is served only to that club's members. The owner can view one through the logged moderation route.
 - Search ignores capitals and accents through `app.fold()`; no database extension is used. Matching part of a word scans the table, which takes milliseconds at 5,000 members.
 - Text containing `@` is searched through a short-lived cookie, never the page address. No search reads message text.
+
+## Bulk import
+
+- Files are read in the browser. Open Library is asked through the site's server, so it gets only a title and an author, never the admin's address or cookies. If it does not answer three times in a row, the lookups stop and the import carries on.
+- An imported book is a draft (`Book.isDraft`, inactive) until activated. The browser picks each book's id, so a repeated save cannot make a second copy.
+- Rights are chosen for one book at a time; choosing one is the confirmation. Publication years are shown as a hint and not stored.
+- A lost connection is waited out and the file sent again from the start. Reloading or closing the page forgets the chosen files; books already saved stay as drafts, and a missing file can be added on the book's edit page.
+- Genre and duplicate suggestions are simple word and spelling rules, so the review list is the check.
+- A description is now optional.

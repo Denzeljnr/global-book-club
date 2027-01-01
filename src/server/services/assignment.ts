@@ -8,7 +8,7 @@ export type SelectionMember = {
   /** bookId -> when it was last assigned to this member (milliseconds). */
   history: Map<string, number>;
 };
-export type SelectionBook = { id: string; genreId: string };
+export type SelectionBook = { id: string; genreId: string; readable?: boolean };
 export type SelectedGroup = { bookId: string; memberIds: string[] };
 export type Selection = { groups: SelectedGroup[]; repeats: { memberId: string; bookId: string }[] };
 export type BookSelector = (members: SelectionMember[], books: SelectionBook[], maxGroupSize: number) => Selection;
@@ -20,6 +20,9 @@ type Bucket = { book: SelectionBook; members: SelectionMember[] };
 const unread = (member: SelectionMember, book: SelectionBook) => !member.history.has(book.id);
 const wants = (member: SelectionMember, book: SelectionBook) => member.genreIds.includes(book.genreId) && unread(member, book);
 
+/** Books that open in the app come first, so that they win wherever the choices are otherwise equal. */
+const readableFirst = (books: SelectionBook[]) => [...books].sort((a, b) => Number(!!b.readable) - Number(!!a.readable));
+
 /** The book most of these members can read; ties go to the earlier book. */
 function mostReadable(books: SelectionBook[], members: SelectionMember[], can: typeof wants) {
   let best: { book: SelectionBook; takers: SelectionMember[] } | null = null;
@@ -30,7 +33,8 @@ function mostReadable(books: SelectionBook[], members: SelectionMember[], can: t
   return best;
 }
 
-export const selectBooks: BookSelector = (members, books, maxGroupSize) => {
+export const selectBooks: BookSelector = (members, unordered, maxGroupSize) => {
+  const books = readableFirst(unordered);
   const buckets: Bucket[] = [];
   const repeats: Selection['repeats'] = [];
   const bucketFor = (book: SelectionBook) => {
@@ -67,7 +71,9 @@ export const selectBooks: BookSelector = (members, books, maxGroupSize) => {
   let waiting = leftovers;
   const joinExisting = (can: typeof wants) => {
     waiting = waiting.filter((member) => {
-      const target = buckets.filter((b) => can(member, b.book)).sort((a, b) => b.members.length - a.members.length)[0];
+      const target = buckets
+        .filter((b) => can(member, b.book))
+        .sort((a, b) => b.members.length - a.members.length || Number(!!b.book.readable) - Number(!!a.book.readable))[0];
       target?.members.push(member);
       return !target;
     });
@@ -98,7 +104,7 @@ export const selectBooks: BookSelector = (members, books, maxGroupSize) => {
       for (const member of [...source.members]) {
         const target = buckets
           .filter((b) => b !== source && b.members.length >= source.members.length && wants(member, b.book))
-          .sort((a, b) => b.members.length - a.members.length)[0];
+          .sort((a, b) => b.members.length - a.members.length || Number(!!b.book.readable) - Number(!!a.book.readable))[0];
         if (!target) continue;
         source.members.splice(source.members.indexOf(member), 1);
         target.members.push(member);
@@ -124,17 +130,23 @@ export type OpenGroup = { id: string; bookId: string; size: number };
 /** Where a member who arrives during a cycle goes: an existing group with space, or a new one. */
 export function selectForLateJoiner(
   member: SelectionMember,
-  books: SelectionBook[],
+  unordered: SelectionBook[],
   openGroups: OpenGroup[],
   maxGroupSize: number,
 ): { groupId: string; bookId: string } | { newGroupForBookId: string; repeat: boolean } | null {
-  if (!books.length) return null;
+  if (!unordered.length) return null;
+  const books = readableFirst(unordered);
   const byId = new Map(books.map((b) => [b.id, b]));
   const fits = (g: OpenGroup) => g.size < maxGroupSize && byId.has(g.bookId) && wants(member, byId.get(g.bookId)!);
   // Fill groups that are still too small first, then the smallest.
   const group = openGroups
     .filter(fits)
-    .sort((a, b) => Number(a.size >= HEALTHY) - Number(b.size >= HEALTHY) || a.size - b.size)[0];
+    .sort(
+      (a, b) =>
+        Number(a.size >= HEALTHY) - Number(b.size >= HEALTHY) ||
+        a.size - b.size ||
+        Number(!!byId.get(b.bookId)!.readable) - Number(!!byId.get(a.bookId)!.readable),
+    )[0];
   if (group) return { groupId: group.id, bookId: group.bookId };
 
   const inUse = new Set(openGroups.map((g) => g.bookId));

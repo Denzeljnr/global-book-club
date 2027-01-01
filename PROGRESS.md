@@ -28,3 +28,8 @@ The copy of `PROMPT.md` on disk still says Render + Neon; see `docs/DECISIONS.md
 
 - [x] Part 1: cover uploads, EPUB and PDF covers, private club covers, spine colours
 - [x] Part 2: search, filters and pages for the admin, Hosts and members; audit log screen
+
+## Bulk import (requested after launch)
+
+- [x] Admin → Books: import many files or a pasted list, review, drafts, activation, genre counts
+- [x] Assignment prefers a book that opens in the app when choices are otherwise equal

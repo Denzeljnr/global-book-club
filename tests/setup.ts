@@ -13,4 +13,6 @@ Object.assign(process.env, {
   SUPABASE_PUBLISHABLE_KEY: '',
   SUPABASE_SECRET_KEY: '',
   BREVO_API_KEY: '',
+  // Nothing listens here: no test may reach the real Open Library.
+  OPEN_LIBRARY_URL: 'http://127.0.0.1:9',
 });

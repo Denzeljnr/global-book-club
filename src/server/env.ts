@@ -16,6 +16,8 @@ const schema = z.object({
   SUPABASE_PUBLISHABLE_KEY: optional,
   SUPABASE_SECRET_KEY: optional,
   BREVO_API_KEY: optional,
+  /** Changed only by tests, which must not call the real service. */
+  OPEN_LIBRARY_URL: z.preprocess(blank, z.url().default('https://openlibrary.org')),
   EMAIL_FROM: optional,
   EMAIL_FROM_NAME: z.preprocess(blank, z.string().default('Global Book Club')),
 });

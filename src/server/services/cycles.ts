@@ -4,6 +4,7 @@ import { logInfo } from '../log';
 import { selectBooks, selectForLateJoiner, type BookSelector, type SelectionMember } from './assignment';
 import { computeEndsAt, cycleLabel } from './dates';
 import { audit } from './audit';
+import { availability } from './reading';
 import { realtime } from '../adapters/realtime';
 
 const LOCK_KEY = 74_231;
@@ -51,13 +52,15 @@ async function loadMembers(tx: Tx, userId?: string): Promise<SelectionMember[]> 
   });
 }
 
-const loadBooks = (tx: Tx) =>
-  tx.book.findMany({
+const loadBooks = async (tx: Tx) => {
+  const books = await tx.book.findMany({
     // The general club reads only from the general library.
     where: { isActive: true, clubId: null, hiddenAt: null },
     orderBy: [{ createdAt: 'asc' }, { title: 'asc' }],
-    select: { id: true, genreId: true, title: true },
+    select: { id: true, genreId: true, title: true, readInApp: true, allowDownload: true, rightsBasis: true, file: { select: { fileType: true } } },
   });
+  return books.map(({ id, genreId, title, ...book }) => ({ id, genreId, title, readable: availability(book).canRead }));
+};
 
 const noBooks = () =>
   new AppError(409, 'There are no active books. Add or activate a book before starting a read.', 'no_books');

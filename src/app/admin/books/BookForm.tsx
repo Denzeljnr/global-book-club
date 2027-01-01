@@ -116,8 +116,8 @@ export function BookForm({ genres, initial }: { genres: { id: string; name: stri
         </select>
       </div>
       <div className="field">
-        <label htmlFor="description">Description</label>
-        <textarea id="description" className="input" rows={4} required maxLength={3000} value={values.description} onChange={(e) => set({ description: e.target.value })} />
+        <label htmlFor="description">Description (optional)</label>
+        <textarea id="description" className="input" rows={4} maxLength={3000} value={values.description} onChange={(e) => set({ description: e.target.value })} />
       </div>
       <Field label="Where to get a copy (https, optional)" type="url" {...text('externalUrl')} />
       <div className="field">

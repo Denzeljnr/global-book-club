@@ -7,9 +7,12 @@ import { localDatabaseUrl } from './local-db-url';
 import { run } from './run';
 import { DATABASE_MARKER, E2E } from '../tests/e2e/config';
 import { FAKE_KEYS, startFakeSupabase } from '../tests/fake-supabase';
+import { startFakeOpenLibrary } from '../tests/fake-open-library';
 
 // A stand-in Supabase, so the browser tests cover direct uploads, signed downloads and live signals.
 const supabase = await startFakeSupabase(E2E.supabasePort);
+// And a stand-in Open Library: tests never call the real one.
+const openLibrary = await startFakeOpenLibrary(E2E.openLibraryPort);
 
 const url = new URL(process.env.DATABASE_URL_TEST || localDatabaseUrl('gbc_test'));
 url.pathname = '/gbc_e2e';
@@ -40,11 +43,13 @@ const env: NodeJS.ProcessEnv = {
   SUPABASE_PUBLISHABLE_KEY: FAKE_KEYS.publishable,
   SUPABASE_SECRET_KEY: FAKE_KEYS.secret,
   BREVO_API_KEY: '',
+  OPEN_LIBRARY_URL: openLibrary.url,
 };
 process.on('SIGINT', () => {});
 process.on('SIGTERM', () => {});
 let code = (await run('prisma', ['migrate', 'deploy'], env)) || (await run('tsx', ['scripts/seed.ts'], env));
 if (code === 0) code = await run('next', ['start', '--port', String(E2E.port)], env);
 await supabase.stop();
+await openLibrary.stop();
 await stop();
 process.exit(code);

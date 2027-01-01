@@ -68,7 +68,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <h2 id="current">{book.title}</h2>
               <p className="text-lg">{book.author}</p>
             </div>
-            <p className="max-w-[65ch]">{book.description}</p>
+            {book.description ? <p className="max-w-[65ch]">{book.description}</p> : null}
             {book.canRead ? (
               <div className="max-w-sm">
                 <label htmlFor="progress" className="hint">

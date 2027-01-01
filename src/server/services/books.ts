@@ -38,7 +38,7 @@ export const bookSchema = z
     title: z.string().trim().min(1, 'Enter a title.').max(200),
     author: z.string().trim().min(1, 'Enter an author.').max(200),
     genreId: z.uuid('Choose a genre.'),
-    description: z.string().trim().min(1, 'Enter a description.').max(3000),
+    description: z.string().trim().max(3000),
     coverUrl: z.union([httpsUrl, z.literal('')]).optional(),
     externalUrl: z.union([httpsUrl, z.literal('')]).optional(),
     readInApp: z.boolean(),
@@ -87,7 +87,7 @@ export async function updateBook(adminId: string, bookId: string, input: BookInp
 }
 
 export async function setBookActive(adminId: string, bookId: string, isActive: boolean) {
-  const result = await db().book.updateMany({ where: { id: bookId, clubId: null, removedAt: null }, data: { isActive } });
+  const result = await db().book.updateMany({ where: { id: bookId, clubId: null, removedAt: null }, data: { isActive, ...(isActive ? { isDraft: false } : {}) } });
   if (!result.count) throw notFound('That book');
   await audit(adminId, isActive ? 'book.activate' : 'book.deactivate', bookId);
 }
@@ -304,7 +304,7 @@ export async function listBooksForAdmin(ids: string[]) {
     db().book.findMany({
       where: { id: { in: ids } },
       select: {
-        id: true, title: true, author: true, coverImage: true, isActive: true, rightsBasis: true,
+        id: true, title: true, author: true, coverImage: true, isActive: true, isDraft: true, rightsBasis: true,
         genre: { select: { name: true } },
         club: { select: { name: true } },
         file: { select: { fileType: true, size: true } },

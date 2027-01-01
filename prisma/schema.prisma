@@ -246,6 +246,8 @@ model Book {
   /// The spine colour taken from an uploaded cover.
   coverColour   String?
   isActive      Boolean     @default(true)
+  /// Imported and not yet checked by the admin.
+  isDraft       Boolean     @default(false)
   readInApp     Boolean     @default(true)
   allowDownload Boolean     @default(true)
   externalUrl   String?

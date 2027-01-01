@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ActionButton } from '@/components/ActionButton';
 import { AdminPage } from '@/components/AdminPage';
+import { GenreCounts } from '@/components/GenreCounts';
 import { Cover } from '@/components/Cover';
 import { ListFilters } from '@/components/ListFilters';
 import { Pager } from '@/components/Pager';
@@ -9,6 +10,7 @@ import { oneOf, pageNumber, param, type Params } from '@/lib/list';
 import { plural } from '@/lib/plural';
 import { searchText } from '@/lib/search-text';
 import { requireAdmin } from '@/lib/server-user';
+import { activeByGenre, countDrafts } from '@/server/services/book-import';
 import { listBooksForAdmin } from '@/server/services/books';
 import { listGenres } from '@/server/services/onboarding';
 import { BOOK_SORT, findBooks, inOrder } from '@/server/services/search';
@@ -27,11 +29,16 @@ export default async function BooksPage({ searchParams }: { searchParams: Promis
     kind: oneOf(param(params, 'kind'), ['general', 'club', 'all']),
     sort: oneOf(param(params, 'sort'), BOOK_SORT),
   };
-  const found = await findBooks(q, filter, pageNumber(params));
+  const [found, counts, draftCount] = await Promise.all([findBooks(q, filter, pageNumber(params)), activeByGenre(), countDrafts()]);
   const books = inOrder(found.rows, await listBooksForAdmin(found.rows.map((r) => r.id)));
   return (
     <AdminPage title="Books">
-      <Link href="/admin/books/new" className="btn mb-4">Add a book</Link>
+      <div className="mb-5 flex flex-wrap gap-3">
+        <Link href="/admin/books/new" className="btn">Add a book</Link>
+        <Link href="/admin/books/import" className="btn btn-quiet">Import many books</Link>
+        <Link href="/admin/books/drafts" className="btn btn-quiet">Drafts ({draftCount})</Link>
+      </div>
+      <GenreCounts genres={counts} />
       <ListFilters
         search="Search by title or author"
         q={q}
@@ -56,7 +63,7 @@ export default async function BooksPage({ searchParams }: { searchParams: Promis
                 {book.club ? ` Private club: ${book.club.name}.` : ` Assigned ${plural(book._count.assignments, 'time')}.`}
                 {book.club ? '' : book.rating ? ` Rated ${book.rating.average.toFixed(1)} of 5 (${book.rating.count}).` : ' Not rated yet.'}
               </p>
-              {!book.isActive ? <p><strong>Inactive</strong></p> : null}
+              {!book.isActive ? <p><strong>{book.isDraft ? 'Draft' : 'Inactive'}</strong></p> : null}
               {book.club ? null : (
                 <div className="flex flex-wrap items-start gap-3">
                   <Link href={`/admin/books/${book.id}`} className="linkish">Edit</Link>
