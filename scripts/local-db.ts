@@ -87,3 +87,11 @@ export async function startLocalDatabase(databases = ['gbc']): Promise<() => Pro
     await run(pg_ctl, ['stop', '-w', '-m', 'fast', '-D', dataDir]);
   };
 }
+
+/** Stops the project's PostgreSQL, whichever process started it. */
+export async function stopLocalDatabase(): Promise<void> {
+  const { pg_ctl } = await binaries();
+  await run(pg_ctl, ['stop', '-w', '-m', 'fast', '-D', dataDir]);
+}
+
+export const isDatabaseRunning = isListening;

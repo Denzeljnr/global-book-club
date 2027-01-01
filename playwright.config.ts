@@ -3,6 +3,7 @@ import { E2E } from './tests/e2e/config';
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  globalTeardown: './tests/e2e/global-teardown.ts',
   // The specs share one database and run in file order: journey first, then the page checks.
   workers: 1,
   fullyParallel: false,

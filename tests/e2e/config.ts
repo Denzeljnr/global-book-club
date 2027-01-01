@@ -1,4 +1,9 @@
+import path from 'node:path';
+
 const port = 3100;
+
+/** Present while a database started for these tests needs stopping. */
+export const DATABASE_MARKER = path.join(process.cwd(), '.data', 'e2e-started-database');
 
 export const E2E = {
   port,

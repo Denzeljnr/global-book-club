@@ -1,14 +1,17 @@
 // Serves the production build against a freshly reset database, for the end-to-end tests.
 // Everything it needs is set here, so no secrets or .env file are involved.
 import { Client } from 'pg';
-import { startLocalDatabase } from './local-db';
+import { writeFileSync } from 'node:fs';
+import { isDatabaseRunning, startLocalDatabase } from './local-db';
 import { localDatabaseUrl } from './local-db-url';
 import { run } from './run';
-import { E2E } from '../tests/e2e/config';
+import { DATABASE_MARKER, E2E } from '../tests/e2e/config';
 
 const url = new URL(process.env.DATABASE_URL_TEST || localDatabaseUrl('gbc_test'));
 url.pathname = '/gbc_e2e';
+const ownDatabase = !process.env.DATABASE_URL_TEST && !(await isDatabaseRunning());
 const stop = process.env.DATABASE_URL_TEST ? async () => {} : await startLocalDatabase([]);
+if (ownDatabase) writeFileSync(DATABASE_MARKER, '');
 
 const maintenance = new URL(url);
 maintenance.pathname = '/postgres';
